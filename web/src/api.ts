@@ -4,8 +4,9 @@ export type Rate = { k: number; n: number; pct: number | null };
 export type Strength = "strong" | "fair" | "thin";
 export type Count = { id: string; n: number };
 export type Look = { name: string; img: string | null };
-export type Agent = { name: string; role: string; img: string; abilities: Record<string, Look> };
-export type GameMap = { name: string; img: string; banner?: string; zones: { name: string; uv: [number, number] }[] };
+export type Agent = { name: string; role: string; img: string; portrait?: string; abilities: Record<string, Look> };
+/** `scene` is the map's painting, `floor` its plan in the map's own colour, and `hue` that colour. All three come from pipeline/assets.py. */
+export type GameMap = { name: string; img: string; banner?: string; scene?: string; floor?: string; hue?: number; zones: { name: string; uv: [number, number] }[] };
 export type Team = { id: string; name: string; maps: number; last: string; circuit: string; logo?: string | null };
 export type Meta = {
   teams: Team[]; maps: Record<string, GameMap>; agents: Record<string, Agent>; classes: Record<string, string>; totals: { maps: number; rounds: number };
@@ -16,8 +17,8 @@ export type Spot = {
   used: Rate; strength: Strength; maps: number; players: { name: string; n: number }[]; when: Count[]; won: Rate; wonWithout: Rate;
 };
 export type Utility = {
-  rounds: number; maps: number; casts: number; heat: Heat; spots: Spot[];
-  abilities: (Look & { agent: string; ability: string; cls: string; n: number })[]; classes: { id: string; name: string; n: number }[];
+  rounds: number; maps: number; casts: number; heat: Heat;
+  abilities: (Look & { agent: string; ability: string; cls: string; used: Rate; places: Spot[] })[];
   plants: { points: [number, number, boolean][]; sites: (Rate & { site: string; won: Rate })[] };
 };
 export type Operator = {
@@ -48,19 +49,36 @@ export type SummaryMap = {
 export type Summary = { team: string; self: boolean; games: number; from: string | null; to: string | null; maps: SummaryMap[]; lasting: Lasting };
 export type Options = Record<"maps" | "events" | "patches" | "comps" | "players" | "agents", Count[]>;
 
+/** Answers don't change while the server runs, so going back to a view is instant. */
+const kept = new Map<string, unknown>();
+const KEEP = 120;
+
 export function useApi<T>(path: string, params: Record<string, string | undefined> | null) {
   const query = params && new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1])).toString();
   const url = query === null ? null : `/api/${path}?${query}`;
-  const [state, set] = useState<{ url: string | null; data?: T; error?: string }>({ url: null });
+  // One team's numbers are never shown under another team, map or side while the new ones load.
+  const about = params ? `${params.team}|${params.map}|${params.side}` : "";
+  const [state, set] = useState<{ url: string | null; about?: string; data?: T; error?: string }>({ url: null });
+  const [tries, retry] = useState(0);
   useEffect(() => {
     if (!url) return;
+    if (kept.has(url)) return set({ url, about, data: kept.get(url) as T });
     const stop = new AbortController();
     fetch(url, { signal: stop.signal })
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? "Something went wrong on the server. Look for the error where it runs"))))
-      .then((data: T) => set({ url, data }))
-      .catch((e) => stop.signal.aborted || set({ url, error: e instanceof TypeError ? "The server didn't answer. Check that it's running" : e.message }));
+      .then((data: T) => {
+        kept.set(url, data);
+        if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
+        set({ url, about, data });
+      })
+      .catch((e) => stop.signal.aborted || set({ url, about, error: e instanceof TypeError ? "The server didn't answer. Check that it's running" : e.message }));
     return () => stop.abort();
-  }, [url]);
-  // Keep showing the previous answer (dimmed) while a filter change loads.
-  return { data: state.data, error: state.url === url ? state.error : undefined, loading: !!url && state.url !== url };
+  }, [url, tries]);
+  const hit = url ? (kept.get(url) as T | undefined) : undefined;
+  return {
+    // Keep showing the previous answer (dimmed) while a filter change loads.
+    data: hit ?? (state.about === about ? state.data : undefined),
+    error: !hit && state.url === url ? state.error : undefined, loading: !!url && !hit && state.url !== url,
+    retry: () => { set({ url: null }); retry((n) => n + 1); },
+  };
 }

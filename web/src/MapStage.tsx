@@ -43,8 +43,9 @@ const hold = (m: readonly [number, number], p: readonly [number, number], zoom: 
   return { x: clamp(m[0] - dx / zoom, 0, 1000), y: clamp(m[1] - dy / zoom, 0, 1000), zoom, rot };
 };
 
-export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged, edit, cursor, full: fullTarget, handle }: {
-  map: GameMap; under?: ReactNode; children?: ReactNode; toolbar?: ReactNode; caption?: ReactNode; avoid?: [number, number][]; /** A place already named by a pin. */ tagged?: string;
+export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged = [], focus, place, onPlace, edit, cursor, full: fullTarget, handle }: {
+  map: GameMap; under?: ReactNode; children?: ReactNode; toolbar?: ReactNode; caption?: ReactNode; avoid?: [number, number][]; /** Places already named by a pin. */ tagged?: (string | undefined)[];
+  /** The open pin, null when none is, undefined while that isn't known yet. When it changes and is out of sight, the map moves to it. */ focus?: [number, number] | null; /** Makes place names clickable. */ onPlace?: (name: string) => void; place?: string;
   edit?: Edit; cursor?: string; full?: RefObject<HTMLElement | null>; handle?: RefObject<StageHandle | null>;
 }) {
   const shared = useContext(SharedViews)!;
@@ -74,6 +75,18 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
     seen.observe(svg.current!);
     return () => seen.disconnect();
   }, []);
+
+  const [fu, fv] = focus ?? [];
+  const known = focus !== undefined, arrived = useRef(false);
+  useEffect(() => {
+    // Not on arrival: the coach may have left the map where it is on purpose.
+    if (!known) return;
+    if (!arrived.current) { arrived.current = true; return; }
+    if (fu === undefined) return;
+    const w = latest.current, r = svg.current!.getBoundingClientRect(), unit = 1000 / Math.min(r.width, r.height);
+    const [x, y] = turn((fu * 1000 - w.x) * w.zoom, (fv! * 1000 - w.y) * w.zoom, w.rot);
+    if (r.width && (Math.abs(x) > (r.width / 2 - 40) * unit || Math.abs(y) > (r.height / 2 - 40) * unit)) set({ ...w, x: fu * 1000, y: fv! * 1000 }, true);
+  }, [known, fu, fv, set]);
 
   // ---- pointer: drag to move, Shift or right button to turn, two fingers for everything
   const local = (e: { clientX: number; clientY: number }) => {
@@ -180,16 +193,20 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   const names = useMemo(() => (shared.labels ? fitLabels(map, lens, avoid) : []), [shared.labels, map, lens, avoid]);
   const moved = view.zoom !== 1 || view.rot % 360 !== 0 || view.x !== 500 || view.y !== 500;
   return (
-    <div className="stage" ref={box}>
+    <div className="stage" ref={box} style={map.scene ? { "--scene": `url(${map.scene})` } as React.CSSProperties : undefined}>
       <svg ref={svg} viewBox="0 0 1000 1000" className={`map ${glide ? "glide" : ""} ${grab ? "grab" : ""}`} tabIndex={0} role="group" style={{ cursor: grab ? undefined : cursor, touchAction: edit || full || view.zoom > 1 ? "none" : "pan-y" }}
         aria-label={`${map.name} map. Plus and minus zoom, square brackets turn, arrow keys move, 0 resets, F is full screen.`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
         onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }} onContextMenu={(e) => e.preventDefault()}>
         <g className="world" style={{ transform: `translate(500px, 500px) rotate(${view.rot}deg) scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
-          <image href={map.img} width="1000" height="1000" className="ground" />
+          <image href={map.floor ?? map.img} width="1000" height="1000" className="ground" />
           {under}
           <Lens.Provider value={lens}>
-            {names.map((z) => z.name !== tagged && <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={z.name.endsWith(" Site") ? "callout site" : "callout"}><text dy="4">{z.name}</text></At>)}
+            {names.map((z) => (z.name === place || !tagged.includes(z.name)) && (
+              <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={`callout ${z.name.endsWith(" Site") ? "site" : ""} ${onPlace ? "hit" : ""} ${z.name === place ? "on" : ""}`} onClick={onPlace && (() => onPlace(z.name))}>
+                {onPlace && <><title>{z.name === place ? "Show every place" : `Show only ${z.name}`}</title><rect x={-z.name.length * 3.6 - 8} y="-12" width={z.name.length * 7.2 + 16} height="24" rx="5" /></>}<text dy="4">{z.name}</text>
+              </At>
+            ))}
             {children}
           </Lens.Provider>
         </g>

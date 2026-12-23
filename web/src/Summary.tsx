@@ -8,7 +8,7 @@ const ROOMY = 7; // more maps than this need smaller print to stay on one sheet
 const LEVELS: Strength[] = ["strong", "fair"];
 
 /** Match day on one page: who to expect on each map, what they do there, and our answer. Prints on one sheet. */
-export default function Summary({ meta, team, us, route, go }: { meta: Meta; team: Team; us?: Team; route: Route; go: Go }) {
+export default function Summary({ meta, team, us, route, go, pickTeam }: { meta: Meta; team: Team; us?: Team; route: Route; go: Go; pickTeam: (t: Team) => void }) {
   const { data, error, loading } = useApi<Page>("summary", { team: team.id, us: us?.id, since: route.since, until: route.until });
   const self = team.id === us?.id;
   const picked = route.maps.split(",").filter((m) => data?.maps.some((x) => x.map === m));
@@ -18,8 +18,9 @@ export default function Summary({ meta, team, us, route, go }: { meta: Meta; tea
   const lineup = data?.lasting.lineup;
   const names = (maps: SummaryMap[]) => maps.map((m) => meta.maps[m.map].name).join(", ");
   return (
-    <main className={`page summary ${self ? "self" : ""}`}>
-      <TeamBanner team={team} self={self} size={56} onChange={() => go({ team: "", map: "", tab: "" }, true)} />
+    <main className={`summary ${self ? "self" : ""}`}>
+      <TeamBanner meta={meta} team={team} self={self} size={72} pick={pickTeam} go={go} />
+      <div className="page">
       <div className="askline">
         <div><h2 className="ask">Match summary</h2>{data?.from && <p className="note tight">{data.games} {data.games === 1 ? "map" : "maps"}, {day(data.from)} to {day(data.to!)}</p>}</div>
         <div className="tools"><Period team={team} route={route} go={go} /><button onClick={() => go({ tab: "", maps: "" }, true)}>Choose one map</button><button className="primary" onClick={() => print()} disabled={!shown.length}>Print</button></div>
@@ -39,6 +40,7 @@ export default function Summary({ meta, team, us, route, go }: { meta: Meta; tea
           {!picked.length && !!old.length && <p><small>Left out: {names(old)}. No team in our data played {old.length > 1 ? "them" : "it"} in the month before {self ? "our" : "their"} last match.</small></p>}
         </div>
       </>}
+      </div>
     </main>
   );
 }
@@ -52,7 +54,8 @@ function MapRow({ meta, m, self, many, open }: { meta: Meta; m: SummaryMap; self
     <li className="maprow">
       <div className="where">
         <svg viewBox="0 0 1000 1000" role="img" aria-label={`${map.name}, with the habits marked by number`}>
-          <image href={map.img} width="1000" height="1000" />
+          {map.floor && <image className="onscreen" href={map.floor} width="1000" height="1000" />}
+          <image className={map.floor && "onpaper"} href={map.img} width="1000" height="1000" />
           {cards.map((c, i) => <g key={c.id} transform={`translate(${at(c).join()})`}><circle r="62" /><text dy="30">{i + 1}</text></g>)}
         </svg>
         <div>

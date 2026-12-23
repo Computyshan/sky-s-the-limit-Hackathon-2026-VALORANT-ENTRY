@@ -56,9 +56,9 @@ def report(team: str, map: str = "", event: str = "", patch: str = "", since: st
 
 @app.get("/api/utility")
 def utility(team: str, map: str = "", side: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = "",
-            player: str = "", agent: str = "", ability: str = "", cls: str = "", phase: str = ""):
+            player: str = "", agent: str = "", ability: str = "", cls: str = "", phase: str = "", place: str = ""):
     return engine.utility(store(), team, filters(team, True, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp,
-                                                 player=player, agent=agent, ability=ability, cls=cls, phase=phase))
+                                                 player=player, agent=agent, ability=ability, cls=cls, phase=phase, place=place))
 
 
 @app.get("/api/operator")
