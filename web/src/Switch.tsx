@@ -44,15 +44,17 @@ export function MapSwitch({ meta, route, go, children }: { meta: Meta; route: Ro
 function Maps({ meta, route, go, close }: { meta: Meta; route: Route; go: Go; close: () => void }) {
   return (
     <div onKeyDown={keys}>
-      <MapList meta={meta} route={route} pick={(map) => { close(); go(onMap(map), true); }} />
-      <button className="link" onClick={() => go({ ...onMap(""), tab: "" }, true)}>All maps and match summary</button>
+      <MapList meta={meta} route={route} pick={(map) => { close(); go(onMap(map), true); }}>
+        <button className="link" onClick={() => go({ ...onMap(""), tab: "" }, true)}>All maps and match summary</button>
+      </MapList>
     </div>
   );
 }
 /** What a new map keeps and what it can't: places and lineups belong to the old one. */
 export const onMap = (map: string): Partial<Route> => ({ map, comp: "", place: "", pick: "", habit: "", zone: "" });
 
-export function MapList({ meta, route, pick }: { meta: Meta; route: Route; pick: (map: string) => void }) {
+/** `children` go under the list, and wait for it: a link that is already there would move away as the maps come in. */
+export function MapList({ meta, route, pick, children }: { meta: Meta; route: Route; pick: (map: string) => void; children?: ReactNode }) {
   const { team, event, patch, since, until } = route;
   const { data, error, loading, retry } = useApi<Report>("report", { team, event, patch, since, until });
   return <>
@@ -62,5 +64,6 @@ export function MapList({ meta, route, pick }: { meta: Meta; route: Route; pick:
         <img src={meta.maps[m.map].banner ?? meta.maps[m.map].img} alt="" /><span><b>{meta.maps[m.map].name}</b><small>Last played {day(m.last)}</small></span><strong>{m.played}<small>{m.played === 1 ? "time" : "times"}</small></strong>
       </button></li>
     ))}</ul>
+    {(data || error) && children}
   </>;
 }
