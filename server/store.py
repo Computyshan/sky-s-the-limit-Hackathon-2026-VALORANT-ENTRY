@@ -3,6 +3,7 @@ import json
 import math
 import pathlib
 import re
+from collections import Counter
 from functools import lru_cache
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
@@ -18,6 +19,7 @@ class Store:
         self.data = data
         self.index, self.riot, self.space = read("index.json"), read("riot.json"), read("space.json")
         self.baseline = read("baseline.json") if (data / "baseline.json").exists() else {}
+        self.lasting = read("backtest.json") if (data / "backtest.json").exists() else {}
         self.logos = read("logos.json") if (data / "logos.json").exists() else {}
         self.by_team = {}
         for g in self.index:
@@ -26,6 +28,7 @@ class Store:
         self.game = lru_cache(maxsize=600)(self._game)
         self.zone = lru_cache(maxsize=None)(self._zone)
         self.attack_share = lru_cache(maxsize=None)(self._attack_share)
+        self.others = lru_cache(maxsize=256)(self._others)
 
     def _game(self, game_id):
         return json.loads((self.data / "games" / f"{game_id}.json").read_text())
@@ -33,6 +36,15 @@ class Store:
     def name(self, team):
         """Without the "(2)" GRID adds to tell apart teams that share a name."""
         return re.sub(r"\s*\(\d+\)$", "", self.by_team[team][-1]["teams"][team][0]).strip()
+
+    def _others(self, map_, side, team):
+        """Every other team's rounds on this map and side, added up: (situations, features)."""
+        can, did = Counter(), Counter()
+        for t, (c, d) in self.baseline.get(f"{map_}|{side}", {}).items():
+            if t != team:
+                can.update(c)
+                did.update(d)
+        return tuple(Counter({tuple(k.split("|")): v for k, v in x.items()}) for x in (can, did))
 
     def _zone(self, map_, x, y):
         """Name of the closest official callout, for a spot in whole metres."""

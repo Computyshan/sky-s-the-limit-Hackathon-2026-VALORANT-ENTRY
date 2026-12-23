@@ -2,14 +2,14 @@
 import math
 from collections import Counter, defaultdict
 
-from .abilities import CLASS_NAMES, CLEARS, VERSUS_OP, class_of
+from .abilities import CLASS_NAMES, class_of
+from .habits import PISTOLS
 from .store import Store
 
 # Open-ended, because a technical pause can put a buy phase more than 1000 seconds before the round.
 WINDOWS = [("Setup", -math.inf, 0), ("0-20s", 0, 20), ("20-40s", 20, 40), ("40s+", 40, math.inf)]
 SPOT = 4         # metres: casts closer than this count as the same spot
 FORWARD = 0.25   # a defender is "forward" where at least this share of early-round presence is attackers
-PISTOLS = (1, 13)
 
 
 def window(t):
@@ -31,10 +31,6 @@ def strength(k, n):
 
 def rate(k, n):
     return {"k": k, "n": n, "pct": round(100 * k / n) if n else None}
-
-
-def text(k, n):
-    return f"{k}/{n} rounds ({round(100 * k / n)}%)" if n else "no rounds"
 
 
 class Filters:
@@ -126,7 +122,7 @@ def collect(store, team, f):
             if (f.ability and ability != f.ability) or (f.cls and cls != f.cls) or (f.phase and window(t) != f.phase):
                 continue
             found.append({"round": keys[i], "map": g["map"], "side": g["rounds"][i]["side"][team], "player": mine[pid]["name"], "agent": mine[pid]["agent"],
-                          "ability": ability, "cls": cls, "t": t, "x": x, "y": y, "yaw": yaw})
+                          "ability": ability, "cls": cls, "t": t, "x": x, "y": y, "yaw": yaw, "post": bool(g["rounds"][i]["plant"]) and t > g["rounds"][i]["plant"][0]})
     return found, rounds, plants
 
 
@@ -337,158 +333,3 @@ def report(store, team, f):
                             "kpr": round(q["k"] / q["rounds"], 2), "dpr": round(q["dmg"] / q["rounds"]), "fk": rate(q["fk"], q["rounds"])}
                            for n, q in players.items()), key=lambda p: -p["maps"]),
     }
-
-
-# ---------------------------------------------------------------- insights
-
-WEIGHT = {"placeable": 1.0, "recon": 0.8, "smoke": 0.6, "stall": 0.7, "flash": 0.65}
-
-
-def toolbox(store, us, map_, table):
-    """Which of our own agents on this map bring utility from `table`, by maps played."""
-    rows = store.by_team.get(us, []) if us else []
-    rows = [g for g in rows if g["map"] == map_]
-    picks = Counter(a for g in rows for a in g["comps"][us])
-    return [{"agent": a, "n": n, "of": len(rows), "abilities": [store.ability(a, b)["name"] for b in table[a]]} for a, n in picks.most_common() if a in table][:2]
-
-
-def tools_text(store, us, map_, table, verb):
-    kit = toolbox(store, us, map_, table)
-    if not kit:
-        return None
-    parts = [f"{' or '.join(t['abilities'])} ({store.riot['agents'][t['agent']]['name']}, played in {t['n']} of our {t['of']} maps here)" for t in kit]
-    return f"{verb} with {', or '.join(parts)}."
-
-
-def insights(store, team, us, f, limit=12):
-    self_scout = team == us or not us
-    cards, teams = [], store.name(team)
-    for map_ in [f.map] if f.map else list(dict.fromkeys(g["map"] for g in games(store, team, f))):
-        fm = f.but(map=map_)
-        found, rounds, plants = collect(store, team, fm)
-        sides = [f.side] if f.side else ["defender", "attacker"]
-        for side in sides:
-            here = [r for r in rounds if r["side"] == side]
-            zones = defaultdict(list)
-            for c in found:
-                if c["side"] == side and c["cls"] in WEIGHT:
-                    zones[c["agent"], c["ability"], store.zone(map_, round(c["x"]), round(c["y"]))].append(c)
-            usual = Counter(r["plant"] for r in here if r["plant"])
-            for (agent, ability, zone), casts in zones.items():
-                if zone.endswith("Spawn"):  # placed on the way out: no zone to play around
-                    continue
-                able = [r for r in here if agent in r["agents"]]
-                used = {c["round"] for c in casts}
-                k, n = len(used), len(able)
-                if k < 6 or n < 12 or k / n < 0.3 or len({r[0] for r in used}) < 2:
-                    continue
-                base = store.baseline.get(f"{map_}|{side}|{agent}|{ability}")
-                league = base["zones"].get(zone, 0) / base["rounds"] if base else None
-                lift = min(3, (k / n) / league) if league else 1
-                spot = describe(store, map_, casts, here)
-                top = describe(store, map_, cluster(casts)[0], here)  # pin the busiest spot, count the whole zone
-                spot.update({key: top[key] for key in ("x", "y", "u", "v", "aim")}, zone=zone)
-                cards.append({"kind": "utility", "map": map_, "side": side, "score": wilson(k, n) * WEIGHT[casts[0]["cls"]] * (0.5 + lift / 2), "zone": zone,
-                              "title": f"{store.riot['agents'][agent]['name']} {spot['name']} from {zone}", "rate": rate(k, n), "strength": strength(k, n),
-                              "maps": len({r[0] for r in used}), "league": round(100 * league) if league is not None else None, "spot": spot, "cls": casts[0]["cls"],
-                              "counter": utility_counter(store, us, map_, side, zone, casts[0]["cls"], [r for r in able if r["key"] in used], usual, self_scout)})
-        if f.side in (None, "attacker") and len(plants) >= 12:
-            sites = Counter(store.site(map_, p["x"], p["y"]) for p in plants)
-            site, k = sites.most_common(1)[0]
-            even = 1 / len({z["name"] for z in store.riot["maps"][map_]["zones"] if z["name"].endswith(" Site")})
-            if k / len(plants) >= even + 0.12:
-                won = sum(p["won"] for p in plants if store.site(map_, p["x"], p["y"]) == site)
-                u, v = store.uv(map_, *(sum(p[a] for p in plants if store.site(map_, p["x"], p["y"]) == site) / k for a in "xy"))
-                cards.append({"kind": "plant", "map": map_, "side": "attacker", "score": wilson(k, len(plants)) * 0.9, "zone": f"{site} Site", "title": f"Plants on {site}",
-                              "rate": rate(k, len(plants)), "unit": "plants", "strength": strength(k, len(plants)), "maps": len({r["key"][0] for r in rounds}), "at": [u, v],
-                              "counter": {"text": f"Hit {'other sites' if even < 0.5 else 'the other site'} more often so defenders can't lean {site}." if self_scout
-                                          else f"Keep retake and stall utility for {site}, and make them prove they'll go elsewhere.",
-                                          "evidence": f"They won {won} of {k} rounds after planting {site}."}})
-        cards += operator_cards(store, team, us, fm, self_scout)
-    cards.sort(key=lambda c: -c["score"])
-    # One card per ability and side, and a share for each kind, so a single habit can't fill the page.
-    share = {"utility": limit - 4, "operator": 3, "plant": 1}
-    seen, out = Counter(), []
-    for c in cards:
-        key = (c["map"], c["side"], c["kind"], (c.get("spot") or {}).get("ability"))
-        per_map = (c["map"], c["side"])
-        if seen[key] or seen[c["kind"]] >= share[c["kind"]] or (c["kind"] == "utility" and not f.map and seen[per_map] >= 2):
-            continue
-        seen[c["kind"]] += 1
-        seen[key] += 1
-        seen[per_map] += 1
-        out.append(c)
-    for i, c in enumerate(out[:limit]):
-        c["id"] = f"{team}-{i}"
-        c["score"] = round(c["score"], 3)
-    return {"team": teams, "self": self_scout, "cards": out[:limit]}
-
-
-def utility_counter(store, us, map_, side, zone, cls, rounds, usual, self_scout):
-    """A suggestion plus the rounds behind it. The suggestion is a rule; the evidence is counted.
-
-    `usual` is where plants go in all of the team's rounds on this side, so a site is only
-    called out when this habit shifts it, not when the team simply favours that site."""
-    planted = [r for r in rounds if r["plant"]]
-    sites = Counter(r["plant"] for r in planted)
-    area = zone.split(" ")[0]
-    if side == "defender":
-        # r["won"] is the scouted (defending) team, so attackers won the others.
-        beat = {s: rate(sum(not r["won"] for r in planted if r["plant"] == s), n) for s, n in sites.items()}
-        evidence = "; ".join(f"attackers won {b['k']} of {b['n']} after planting {s}" for s, b in sorted(beat.items())) or "no plants"
-        if self_scout:
-            text = "Vary this setup or move it: opponents can plan for it in advance."
-        else:
-            text = {"placeable": tools_text(store, us, map_, CLEARS, f"Clear {zone} from range") or f"Clear {zone} with utility before anyone walks in.",
-                    "stall": f"Expect to be slowed at {zone}: leave time for a second push.", "smoke": f"Wait out the smoke near {zone} rather than pushing through it.",
-                    "recon": f"Expect early info from {zone}: break it or fake the first contact.", "flash": f"Expect a flash from {zone}: don't hold the angle alone."}[cls]
-            here = beat.get(area)
-            # Attackers win most rounds once they plant, so only a clear gap between sites means anything.
-            better = [s for s, b in beat.items() if here and here["n"] >= 8 and b["n"] >= 8 and b["pct"] >= here["pct"] + 15]
-            if better:
-                text += f" Finishing on {better[0]} has worked better against it than {area}."
-        return {"text": text, "evidence": f"In these {len(rounds)} rounds: {evidence}."}
-    if len(planted) < 10:
-        return {"text": "Note it, but don't build a call around it.", "evidence": f"Only {len(planted)} of these {len(rounds)} rounds had a plant, too few to read the site."}
-    shift = lambda s: sites[s] / len(planted) - usual[s] / sum(usual.values())
-    site = max(sites, key=shift)
-    if shift(site) < 0.15:
-        site = sites.most_common(1)[0][0]
-    evidence = f"{sites[site]} of {len(planted)} plants in these rounds were on {site} ({round(100 * sites[site] / len(planted))}%), against {round(100 * usual[site] / sum(usual.values()))}% in all their attack rounds here."
-    if shift(site) >= 0.15:
-        text = f"Sometimes finish elsewhere after this: it points to {site}." if self_scout else f"Treat it as a sign {site} is more likely, and be ready to rotate."
-    else:
-        text = "Safe to keep: it doesn't reveal the site." if self_scout else "Don't rotate on this alone: it doesn't reveal the site."
-    return {"text": text, "evidence": evidence}
-
-
-def operator_cards(store, team, us, f, self_scout):
-    out = []
-    for weapon in ("operator", "odin"):
-        for side in [f.side] if f.side else ["defender", "attacker"]:
-            o = operator(store, team, f.but(side=side, weapon=weapon))
-            if o["held"]["k"] < 6 or not o["players"]:
-                continue
-            main, early, late = o["players"][0], o["windows"][0], o["windows"][1]
-            if not early["zones"] or early["n"] < 5:
-                continue
-            z = early["zones"][0]
-            if z["k"] < 5:
-                continue
-            later = next((x for x in late["zones"] if x["zone"] == z["zone"]), {"k": 0, "n": late["n"], "pct": 0 if late["n"] else None})
-            name = weapon.title()
-            evidence = (f"{main['id']} has it in {main['k']} of {main['n']} {name} rounds. Position known early in {early['n']} of them. At {z['zone']}: "
-                        f"{z['k']}/{z['n']} at 0-20s" + (f", {later['k']}/{later['n']} at 20-40s." if later["n"] else "."))
-            if self_scout:
-                advice = f"Change the first angle: {z['zone']} is where opponents will look."
-            elif later["pct"] is not None and later["pct"] <= z["pct"] - 20:
-                advice = f"Avoid {z['zone']} in the first 20 seconds. The angle is usually left after that."
-            else:
-                advice = f"Don't peek {z['zone']} without utility."
-            tools = None if self_scout else tools_text(store, us, f.map, VERSUS_OP, "Cross or fight it")
-            zone = next(q for q in store.riot["maps"][f.map]["zones"] if q["name"] == z["zone"])
-            out.append({"kind": "operator", "weapon": weapon, "map": f.map, "side": side, "score": wilson(z["k"], z["n"]) * 1.1, "zone": z["zone"],
-                        "title": f"{name} held at {z['zone']} early", "rate": rate(z["k"], z["n"]), "strength": strength(z["k"], z["n"]), "maps": sum(1 for _ in games(store, team, f)),
-                        "at": list(store.uv(f.map, zone["x"], zone["y"])), "forward": early["forward"] if side == "defender" else None,
-                        "counter": {"text": " ".join(filter(None, [advice, tools])), "evidence": evidence}})
-    return out

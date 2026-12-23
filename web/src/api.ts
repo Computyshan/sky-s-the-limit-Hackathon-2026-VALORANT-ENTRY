@@ -32,10 +32,12 @@ export type Report = {
   maps: { map: string; played: number; won: Rate; attack: Rate; defense: Rate; pistol: Rate; last: string; comps: { agents: string[]; n: number }[] }[];
   players: { name: string; maps: number; agents: Count[]; kd: number; kpr: number; dpr: number; fk: Rate }[];
 };
+/** `rate` is what we counted, `others` is every other team, `expect` is the best guess for the next matches. */
 export type Card = {
-  id: string; kind: "utility" | "operator" | "plant"; map: string; side: string; title: string; zone: string; rate: Rate; unit?: string; strength: Strength; maps: number;
-  league?: number | null; spot?: Spot; at?: [number, number]; weapon?: string; forward?: Rate | null; counter: { text: string; evidence: string };
+  id: string; kind: "utility" | "anchor" | "operator"; map: string; side: string; title: string; zone: string; rate: Rate; unit: string; others: number; expect: number; level: Strength;
+  maps: number; of: number; spot: Spot | null; at?: [number, number]; weapon?: string; answer: string; notes: [string, string][]; pins: Pick<Spot, "u" | "v" | "img" | "name" | "aim">[];
 };
+export type Habits = { team: string; self: boolean; cards: Card[]; lasting: Partial<Record<Strength, { n: number; lasted: number }>> };
 export type Options = Record<"maps" | "events" | "patches" | "comps" | "players" | "agents", Count[]>;
 
 export function useApi<T>(path: string, params: Record<string, string | undefined> | null) {

@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import engine
+from . import engine, insights as cards
 from .abilities import CLASS_NAMES
 from .store import Store
 
@@ -67,7 +67,7 @@ def operator(team: str, map: str = "", side: str = "", event: str = "", patch: s
 
 @app.get("/api/insights")
 def insights(team: str, us: str = "", map: str = "", side: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = ""):
-    return engine.insights(store(), team, us or None, filters(team, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp))
+    return cards.insights(store(), team, us or None, filters(team, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp))
 
 
 if DIST.exists():

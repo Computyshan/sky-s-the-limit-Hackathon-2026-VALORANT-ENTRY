@@ -41,7 +41,6 @@ export default function OperatorView({ meta, route, options, send }: Screen) {
               <div><dt>Agents</dt><dd className="comp">{o.agents.map((a) => <span key={a.id}><AgentIcon meta={meta} id={a.id} /><small>{a.k}</small></span>)}</dd></div>
               <div><dt>Newly bought</dt><dd>{pct(o.bought)} ({o.bought.k} of {o.bought.n}), the rest carried over</dd></div>
               <div><dt>Team loadout with it</dt><dd>{o.eco?.toLocaleString()} credits on average</dd></div>
-              <div><dt>Rounds won with it</dt><dd>{pct(o.won)} ({o.won.k} of {o.won.n}), {pct(o.wonWithout)} without</dd></div>
               <div><dt>First kill of the round</dt><dd>{pct(o.firstKill)} ({o.firstKill.k} of {o.firstKill.n})</dd></div>
             </dl>
           </More>

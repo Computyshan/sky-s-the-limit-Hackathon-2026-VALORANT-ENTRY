@@ -99,11 +99,11 @@ export function Pin({ u, v, img, aim, n, tag, hot, dim, size = 15, onClick, labe
 }
 
 /** One line in a list that opens to show the rest. Only one is open at a time. */
-export function Row({ open, onToggle, lead, title, note, rate, children }: { open: boolean; onToggle: () => void; lead?: ReactNode; title: string; note?: string; rate: Rate; children: ReactNode }) {
+export function Row({ open, onToggle, lead, title, note, rate, against, children }: { open: boolean; onToggle: () => void; lead?: ReactNode; title: string; note?: string; rate: Rate; against?: string; children: ReactNode }) {
   return (
     <li className={open ? "item open" : "item"}>
       <button aria-expanded={open} onClick={onToggle}>
-        {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}</strong>
+        {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}{against && <small>{against}</small>}</strong>
       </button>
       {open && <div className="inside">{children}</div>}
     </li>

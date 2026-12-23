@@ -9,8 +9,14 @@ CLASSES = {
              "zero-point lockdown steel-garden orbital-strike rolling-thunder thrash annihilation crosscut reckoning",
     "flash": "flashpoint paranoia blindside curveball flash-drive guiding-light dizzy leer undercut",
 }
+SENTINELS = {"killjoy", "cypher", "deadlock", "vyse", "chamber", "veto"}
 CLASS_OF = {a: c for c, names in CLASSES.items() for a in names.split()}
 CLASS_NAMES = {"placeable": "Placeable", "recon": "Recon", "smoke": "Smoke", "stall": "Stall & damage", "flash": "Flash", "other": "Movement & other"}
+
+# Placed at the player's feet or on a wall close by. Everything else can land somewhere the data doesn't record.
+NEAR = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "arc-rose", "interceptor", "rendezvous", "shear"}
+# Left behind to notice or stop players coming from the side.
+WATCH = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "spycam"}
 
 # Utility that destroys or disables placed utility from range. Deliberately short: only clear-cut cases,
 # because this list is game knowledge, not something counted from the data.

@@ -5,7 +5,7 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
 1. **Pick a team:** an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
 2. **Pick a map:** every map they played, with how often they won.
 3. **Read the analysis:** one team on one map, on defense or on attack.
-   - **Key habits:** what they repeat most, numbered on the map, with a suggested answer
+   - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last
    - **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
    - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
    - **Stats:** results, agents and players, next to our own numbers
@@ -23,6 +23,7 @@ uv run python pipeline/assets.py     # map and ability images, map calibration
 uv run python pipeline/logos.py      # team logos, about 5 minutes. Optional
 uv run python pipeline/extract.py    # about 10 minutes on 12 cores, 80 MB
 uv run python pipeline/baseline.py   # what is normal for all teams
+uv run python pipeline/backtest.py   # do habits last into later matches?
 cd web && npm install && npm run build && cd ..
 uv run uvicorn server.main:app       # http://127.0.0.1:8000
 ```
@@ -34,12 +35,27 @@ While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pyte
 - **Rounds, not casts.** Using an ability twice in one round counts once. Percentages only count rounds where that agent was played.
 - **Position is where the player stood** when using the ability. The feed doesn't record where thrown utility lands.
 - **Zone** is the nearest official map callout.
-- **Evidence** is strong with 30+ rounds and a 95% lower bound of 40% or more, fair with 15+ rounds and 20% or more, otherwise thin.
+- **Evidence** in the Utility tab is strong with 30+ rounds and a 95% lower bound of 40% or more, fair with 15+ rounds and 20% or more, otherwise thin.
 - **Holding a weapon** means having it when the round starts. Mid-round pickups aren't in the feed.
 - **Forward** means ground where at least 25% of the players standing there in the first 25 seconds, across all matches, are attackers.
-- **Suggested answers** are written rules (`server/engine.py`, `server/abilities.py`). The evidence under each one is counted from matches.
+- **Suggested answers** are written rules (`server/insights.py`, `server/abilities.py`), filled in with numbers counted from matches.
 - **Team logos** are matched on name and shared players. A team without a sure match gets a shield with its initials.
 - Maps GRID marks invalid or unfinished are left out.
+
+## Do the habits last?
+
+A habit only helps if the team still has it next week, so we tested it. For every team and map with enough matches, `pipeline/backtest.py` finds habits in the older two thirds with the app's own rules, then checks the newer third. A habit lasted if the team still did it at least 10 points more often than other teams.
+
+| Shown in the app as | Above other teams by | Habits checked | Lasted |
+|---|---|---|---|
+| Likely to last | 20+ points | 69 | 81% |
+| May last | 10 to 20 | 487 | 52% |
+| Early sign | 6 to 10 | 1,072 | 35% |
+| *Not used: anything done in 30%+ of rounds* | | 2,257 | 36% |
+
+"Above other teams" is measured after pulling small samples toward the other teams, as if 60 of their rounds were added (40 for the Operator and Odin). We chose those settings on the same matches, so treat the table as a good guide rather than a promise. Split into two halves of the teams, "likely to last" came out at 83% and 79%.
+
+The test also decided what to leave out. These looked convincing but mostly disappeared in later matches: favorite plant sites, how fast a team hits, repeating a site after a win, utility used after the plant, and how often a team wins with or without a habit.
 
 ## Data and licenses
 

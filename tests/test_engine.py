@@ -1,9 +1,10 @@
 """Rules checked on a tiny made-up match, so tests need no hackathon data."""
 import json
+from collections import Counter
 
 import pytest
 
-from server import engine
+from server import engine, habits, insights
 from server.engine import Filters
 from server.store import Store
 
@@ -62,13 +63,71 @@ def test_operator_possession_and_windows(store):
     assert early["forward"]["pct"] == 100 and mid["forward"]["pct"] == 0
 
 
-def test_insights_show_evidence_and_plant_sites(store):
-    cards = engine.insights(store, "T", "U", Filters())["cards"]
-    trap = next(c for c in cards if c["kind"] == "utility")
-    assert trap["rate"] == {"k": 18, "n": 24, "pct": 75}
-    assert trap["spot"]["used"] == trap["rate"] and trap["spot"]["players"] == [{"name": "ann", "n": 18}]
-    assert "attackers won 6 of 12 after planting B" in trap["counter"]["evidence"]
-    assert any(c["kind"] == "operator" and c["zone"] == "A Main" for c in cards)
+def others(store, side="defender", rounds=100, **did):
+    """Pretend another team played this map: how often it had each thing."""
+    can = {"use|cypher": rounds, "use|jett": rounds, "use|sova": rounds, "anchor|cypher": rounds, "gun": rounds, "planted": rounds}
+    store.baseline = {f"test|{side}": {"V": [can, did]}}
+    store.others.cache_clear()
+
+
+def cards(store, team="T", us="U", **f):
+    return insights.insights(store, team, us, Filters(**f))["cards"]
+
+
+def test_habit_is_shown_next_to_other_teams(store):
+    others(store, **{"use|cypher|trapwire|A Main": 10})
+    trap = next(c for c in cards(store) if c["kind"] == "utility")
+    assert trap["title"] == "Cypher Trapwire at A Main"
+    assert (trap["rate"], trap["others"], trap["level"]) == ({"k": 18, "n": 24, "pct": 75}, 10, "fair")
+    assert trap["expect"] == round(100 * (18 + 60 * .1) / 84)
+    assert (trap["maps"], trap["of"]) == (2, 2)
+
+
+def test_what_everyone_does_is_not_a_habit(store):
+    others(store, **{"use|cypher|trapwire|A Main": 75, "anchor|cypher|A": 100, "gun|operator": 60})
+    assert cards(store) == []
+
+
+def test_sentinel_card_names_the_empty_site(store):
+    others(store, **{"use|cypher|trapwire|A Main": 75, "anchor|cypher|A": 30})
+    anchor = next(c for c in cards(store) if c["kind"] == "anchor")
+    assert anchor["title"] == "Cypher plays on A"
+    assert "Go B: Cypher had nothing set up there in 18 of 18 rounds." in anchor["answer"]
+
+
+def test_operator_card_gives_the_holder_and_the_angle(store):
+    others(store, **{"use|cypher|trapwire|A Main": 75, "anchor|cypher|A": 100, "gun|operator": 5})
+    gun = next(c for c in cards(store) if c["kind"] == "operator")
+    assert gun["title"] == "Operator, mostly bo" and gun["rate"]["n"] == 22   # 24 rounds without the two pistols
+    assert "Don't peek A Main early" in gun["answer"]
+
+
+def test_utility_after_the_plant_is_not_counted(store):
+    g = store.game("g1")
+    before = habits.tally(habits.seen(store, g, "T", "defender"))[1]
+    g["casts"].append([1, "p2", "cloudburst", 60, 10, 10, 0])   # planted at 50 s
+    g["casts"].append([2, "p2", "cloudburst", 40, 10, 10, 0])
+    after = habits.tally(habits.seen(store, g, "T", "defender"))[1]
+    assert after["use", "jett", "cloudburst", "A Site"] - before["use", "jett", "cloudburst", "A Site"] == 1
+
+
+def test_site_sign_leans_on_other_teams_when_plants_are_few():
+    cue = ("cypher", "trapwire", "A Main")
+    can, did = Counter({("cue", *cue): 6, ("planted",): 20}), Counter({("cue", *cue, "A"): 6, ("planted", "A"): 10, ("planted", "B"): 10})
+    all_can, all_did = Counter({("cue", *cue): 100}), Counter({("cue", *cue, "A"): 50, ("cue", *cue, "B"): 50})
+    site, guess, usual, n = habits.site_sign(can, did, all_can, all_did, cue)
+    assert (site, usual, n) == ("A", .5, 6) and .5 < guess < .6   # 6 of 6 is not a promise
+
+
+def test_a_likelier_site_is_not_called_the_favorite(store):
+    text = insights.use_answer(store, "U", "test", "attacker", "sova", "recon-bolt", "A Main", [{"round": 1, "t": 5}], ("B", .26, .10, 13), False)
+    assert "Lean" not in text and "isn't the favorite" in text
+    assert "Lean B" in insights.use_answer(store, "U", "test", "attacker", "sova", "recon-bolt", "A Main", [{"round": 1, "t": 5}], ("B", .70, .40, 13), False)
+
+
+def test_all_teams_table_matches_one_team(store):
+    table = habits.everyone(store, store.index)["test|defender"]["T"]
+    assert table[0]["use|cypher"] == 24 and table[1]["use|cypher|trapwire|A Main"] == 18
 
 
 def test_small_samples_never_look_strong():

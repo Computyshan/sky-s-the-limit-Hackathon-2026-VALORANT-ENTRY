@@ -57,8 +57,6 @@ export default function UtilityView({ meta, route, options, send, self }: Screen
                 <dl>
                   <div><dt>Who</dt><dd>{s.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>
                   <div><dt>When</dt><dd>{s.when.filter((w) => w.n).map((w) => `${w.id === "Setup" ? "Before the round" : w.id}: ${w.n}`).join(", ")}</dd></div>
-                  <div><dt>Rounds won with it</dt><dd>{pct(s.won)} ({s.won.k} of {s.won.n})</dd></div>
-                  <div><dt>Rounds won without</dt><dd>{pct(s.wonWithout)} ({s.wonWithout.k} of {s.wonWithout.n})</dd></div>
                 </dl>
               </More>
               <div className="actions"><button className="primary" onClick={() => send(s, route.map, route.side, `${s.name} from ${s.zone}: ${s.used.k}/${s.used.n} rounds.`)}>Add to plan board</button></div>

@@ -104,7 +104,7 @@ nav button:focus-visible { outline-offset: -3px; }
 .item > button:hover { background: var(--raise); }
 .item > button span { flex: 1; min-width: 0; display: grid; }
 .item > button b { font-size: 16px; font-weight: 600; line-height: 1.3; }
-.item > button strong { font-size: 22px; }
+.item > button strong { font-size: 22px; line-height: 1.15; text-align: right; } .item > button strong small { display: block; white-space: nowrap; }
 .item em { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 14px; background: var(--line); }
 .item.open { border-color: var(--who); }
 .item.open em { background: var(--who); color: #10171e; }
@@ -116,6 +116,8 @@ nav button:focus-visible { outline-offset: -3px; }
 .evidence i { width: 14px; height: 5px; border-radius: 2px; background: var(--line); }
 .evidence i:last-of-type { margin-right: 6px; }
 .evidence.strong i, .evidence.fair i:nth-child(-n+2), .evidence.thin i:first-child { background: var(--warm); }
+.lasting { display: grid; gap: 2px; }
+.note.tight { margin-top: 4px; }
 .fold { margin-top: 10px; }
 .fold > summary { cursor: pointer; color: var(--mute); font-size: 15px; padding: 5px 0; width: fit-content; }
 .fold > summary:hover, .fold[open] > summary { color: var(--text); }
