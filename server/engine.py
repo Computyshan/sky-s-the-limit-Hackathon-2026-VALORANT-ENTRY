@@ -162,25 +162,25 @@ def spot(store, map_, casts, rounds):
     """One place on the map: pin the busiest spot, but count the whole zone. The zone is where a player stood,
     because the average of several spots can fall in the zone next door."""
     out, top = describe(store, map_, casts, rounds), describe(store, map_, cluster(casts)[0], rounds)
-    drawn = walls(store, map_, casts)
+    drawn = wall(store, map_, casts)
     if drawn:
         # Pin the usual wall itself. The average of several directions is a wall nobody placed.
         c = drawn.pop("usual")
         u, v = store.uv(map_, c["x"], c["y"])
         top = {"x": round(c["x"]), "y": round(c["y"]), "u": u, "v": v, "aim": round(store.turn(map_, c["yaw"]))}
-    return {**out, "walls": drawn, "zone": store.zone(map_, round(casts[0]["x"]), round(casts[0]["y"])), **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
+    return {**out, "wall": drawn, "zone": store.zone(map_, round(casts[0]["x"]), round(casts[0]["y"])), **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
 
 
-def walls(store, map_, casts):
-    """Where a wall that starts at the player ran, the usual one first, and in how many rounds it was that one.
+def wall(store, map_, casts):
+    """Where a wall that starts at the player usually ran, and in how many rounds it was that one.
     The same wall means it started within 4 m and would end within 10 m."""
     long = WALLS.get(casts[0]["ability"])
     if not long:
         return None
     ends = [((c["x"], c["y"]), (c["x"] + long * math.cos(math.radians(c["yaw"])), c["y"] + long * math.sin(math.radians(c["yaw"])))) for c in casts]
     alike = [{c["round"] for c, b in zip(casts, ends) if math.dist(a[0], b[0]) <= SPOT and math.dist(a[1], b[1]) <= 10} for a in ends]
-    order = sorted(range(len(casts)), key=lambda i: -len(alike[i]))
-    return {"lines": [[*store.uv(map_, *ends[i][0]), *store.uv(map_, *ends[i][1])] for i in order], "same": len(alike[order[0]]), "usual": casts[order[0]]}
+    top = max(range(len(casts)), key=lambda i: len(alike[i]))
+    return {"line": [*store.uv(map_, *ends[top][0]), *store.uv(map_, *ends[top][1])], "same": len(alike[top]), "of": len({c["round"] for c in casts}), "usual": casts[top]}
 
 
 def heat(store, map_, points, size=2):

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type Card, type Habits, type Strength, type Team, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Lasts, More, NotExact, pct, Pin, Row, SIDES, Status, Walls } from "./ui";
+import { AddToPlan, Lasts, More, NotExact, pct, Pin, Row, SIDES, Status, Wall } from "./ui";
 
 const FIRST = 5;
 
@@ -25,7 +25,7 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
   const loose = (c: Card) => (c.spot ?? c.pins[0])?.exact === false;
   const tag = (c: Card, text: string) => (c.spot && loose(c) ? `Cast from ${text}` : text);
   const raised = cards.find((c) => c.id === lit);
-  const pin = (key: string, c: Card, props: object) => <Pin key={key} u={at(c)[0]} v={at(c)[1]} img={c.spot?.img ?? c.pins[0]?.img} aim={c.spot?.aim} loose={loose(c)} by={c.spot ? meta.agents[c.spot.agent]?.img : undefined} n={cards.indexOf(c) + 1} {...props} />;
+  const pin = (key: string, c: Card, props: object) => <Pin key={key} u={at(c)[0]} v={at(c)[1]} img={c.spot?.img ?? c.pins[0]?.img} aim={c.spot?.wall ? null : c.spot?.aim} loose={loose(c)} by={c.spot ? meta.agents[c.spot.agent]?.img : undefined} n={cards.indexOf(c) + 1} {...props} />;
   const side = SIDES[route.side].toLowerCase();
   const step = (by: number) => open(cards[(picked + by + cards.length) % cards.length].id);
   const narrowed = route.since || route.until || route.event || route.patch || route.comp;
@@ -36,8 +36,8 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
         <p><b>{picked + 1}. {card.title}</b><br />{pct(card.rate)} of rounds, other teams {card.others}%. {card.answer}</p>
         <button onClick={() => step(1)} aria-label="Next habit">→</button>
       </>}>
-        <Walls of={card?.spot} every />
-        {raised !== card && <Walls of={raised?.spot} />}
+        <Wall of={card?.spot} />
+        {raised !== card && <Wall of={raised?.spot} />}
         {card?.pins.slice(1).map((s) => <Pin key={s.name} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} tag={s.name} size={13} />)}
         {cards.map((c, i) => pin(c.id, c, { dim: !!card && c !== card, label: `${i + 1}. ${c.title}`, onClick: () => open(c.id), onHover: (on: boolean) => light(on ? c.id : undefined) }))}
         {card && pin("open", card, { hot: true, tag: card.pins[0]?.name ?? tag(card, card.zone) })}

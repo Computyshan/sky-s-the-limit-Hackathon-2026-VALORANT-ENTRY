@@ -199,13 +199,11 @@ export function Toasts() {
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
 }
 
-/** Where a wall runs. `every` also shows the other rounds, faintly, so a wall that moves around looks like one. */
-export function Walls({ of, every }: { of?: Pick<Spot, "walls"> | null; every?: boolean }) {
-  const lines = of?.walls?.lines ?? [];
-  return <g className="walls">{(every ? lines : lines.slice(0, 1)).map(([u, v, x, y], i) => {
-    const at = { x1: u * 1000, y1: v * 1000, x2: x * 1000, y2: y * 1000 };
-    return i ? <line key={i} className="other" {...at} /> : <g key={i}><line className="edge" {...at} /><line {...at} /></g>;
-  }).reverse()}</g>;
+/** Where a wall usually runs. */
+export function Wall({ of }: { of?: Pick<Spot, "wall"> | null }) {
+  if (!of?.wall) return null;
+  const [x1, y1, x2, y2] = of.wall.line.map((n) => n * 1000), at = { x1, y1, x2, y2 };
+  return <g className="wall"><line className="edge" {...at} /><line {...at} /></g>;
 }
 
 /** Sits on the map wherever the position isn't the utility's own, so nobody reads the player's position as the smoke's. */

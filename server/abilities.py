@@ -19,7 +19,7 @@ NEAR = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "arc-rose
 # Everything else, new abilities included, is shown with a warning that its real location isn't known.
 EXACT = NEAR | {
     "crosscut", "lockdown", "steel-garden", "viper's-pit", "headhunter", "pick-me-up", "not-dead-yet", "double-tap", "tailwind", "updraft",
-    "toxic-screen",   # the wall starts at the player, and engine.walls works out the rest
+    "toxic-screen",   # the wall starts at the player, and engine.wall works out the rest
     "null-cmd", "harmonize", "high-gear", "healing-orb", "resurrection", "devour", "regrowth", "refract", "light-speed", "dimensional-drift",
 }
 # Straight walls from the player, the way they faced, through everything in between. Metres at full length.

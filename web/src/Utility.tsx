@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segments, SIDES, Status, Walls } from "./ui";
+import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segments, SIDES, Status, Wall } from "./ui";
 
 /** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
 const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
 const FIRST = 8;
+/** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
+const DOT = { size: 7, img: undefined, by: undefined, aim: undefined, loose: false };
 
 /** One row per ability, with the places it is used from inside. The map shows the busiest place of each, or every place of the open one. */
 export default function UtilityView({ meta, route, go, scope, send, self }: Screen) {
@@ -48,7 +50,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
     return () => removeEventListener("keydown", key);
   }, [closable]);
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
-  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.wall ? null : s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
   const drawn = show === "heat" ? (open ? [open] : data?.abilities ?? []) : pins;
   const from = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
   const raised = pins.find((s) => s.id === lit);
@@ -59,9 +61,9 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} /><NotExact of={drawn} heat={show === "heat"} /></>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
-        {!show && (spot ? <Walls of={spot} every /> : list.map((a) => <Walls key={a.agent + a.ability} of={a.places[0]} />))}
-        {raised && raised !== spot && open && <Walls of={raised} />}
-        {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
+        {!show && <Wall of={spot} />}
+        {raised !== spot && <Wall of={raised} />}
+        {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: from(spot, spot.zone) })}
         {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? from(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
       </MapStage>
@@ -90,7 +92,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                   ))}</ul>
                   {spot && a === open && <>
                     {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
-                    {spot.walls && <p className="note tight"><b>The line on the map is the wall.</b> {spot.walls.same === spot.walls.lines.length ? "It ran the same way every time" : `It ran this way in ${spot.walls.same} of ${spot.walls.lines.length} rounds, and thin lines show the others`}. Drawn at its full 60 m. It goes through walls.</p>}
+                    {spot.wall && <p className="note tight"><b>The line on the map is the wall.</b> {spot.wall.same === spot.wall.of ? "It ran the same way every time" : `It ran this way in ${spot.wall.same} of ${spot.wall.of} rounds, and another way in the rest`}. Drawn at its full 60 m. It goes through walls.</p>}
                     <dl>
                       <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>
                       <div><dt>When</dt><dd>{spot.when.filter((w) => w.n).map((w) => `${w.id === "Setup" ? "Before the round" : w.id}: ${w.n}`).join(", ")}</dd></div>

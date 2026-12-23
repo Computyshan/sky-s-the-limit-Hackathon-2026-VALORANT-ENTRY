@@ -249,13 +249,11 @@ def test_viper_wall_runs_from_the_player_the_way_they_faced(store):
         store.game(g)["casts"] += [[i, "p2", "toxic-screen", -10, 30, 10, 90] for i in range(4)] + [[5, "p2", "toxic-screen", -10, 30, 10, 0]]
     (wall,) = engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]
     (place,) = wall["places"]
-    lines, same = place["walls"]["lines"], place["walls"]["same"]
-    # 60 m along the player's own y axis, which runs across the map image. The usual one comes first.
-    assert lines[0] == [0.1, 0.3, 0.7, 0.3] and lines[-1] == [0.1, 0.3, 0.1, 0.9]
-    assert (len(lines), same) == (10, 8)
+    # 60 m along the player's own y axis, which runs across the map image. Only the usual one, not a line for every round.
+    assert place["wall"] == {"line": [0.1, 0.3, 0.7, 0.3], "same": 8, "of": 10}
     assert (place["u"], place["v"], place["aim"], place["exact"]) == (0.1, 0.3, 0, True)
     trap = engine.utility(store, "T", Filters(map="test", cls="placeable"))["abilities"][0]["places"][0]
-    assert trap["walls"] is None
+    assert trap["wall"] is None
 
 
 def test_answer_for_viper_wall_uses_the_known_direction(store):
