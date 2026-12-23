@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Meta, Team } from "./api";
+import { Exits } from "./Nav";
 import { morph, Segments, TeamLogo } from "./ui";
 
 const GC = "Game Changers ";
@@ -11,10 +12,10 @@ export const league = (t: Team) => (t.circuit.startsWith(GC) ? "gc" : "vct");
 export const LEAGUES: [string, string][] = [["vct", "VCT"], ["gc", "Game Changers"]];
 export const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Team[]; pick: (t: Team) => void }) {
+export default function TeamSelect({ meta, ours, last, pick }: { meta: Meta; ours: Team[]; /** The team the coach comes back from. The page opens on its region. */ last?: Team; pick: (t: Team) => void }) {
   const [text, setText] = useState("");
-  const [tier, setTier] = useState("vct");
-  const [place, setPlace] = useState("");
+  const [tier, setTier] = useState(last ? league(last) : "vct");
+  const [place, setPlace] = useState(last ? region(last) : "");
   const others = useMemo(() => meta.teams.filter((t) => !ours.includes(t)).sort((a, b) => b.maps - a.maps), [meta, ours]);
   const places = useMemo(() => {
     const n = new Map<string, number>();
@@ -27,6 +28,7 @@ export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Tea
   const shown = q ? others.filter((t) => plain(t.name).includes(q)) : others.filter((t) => league(t) === tier && region(t) === here);
   return (
     <main className="self">
+      <div className="topbar band"><Exits teams={false} /></div>
       <div className="band home">
         <div>
           <h1 className="ask">Which team do you want to scout?</h1>
@@ -53,5 +55,5 @@ export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Tea
 }
 
 function Tile({ team, note, pick, mine }: { team: Team; note: string; pick: (t: Team) => void; mine?: boolean }) {
-  return <li><button className={mine ? "tile mine" : "tile"} onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={mine ? 48 : 104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
+  return <li><button data-team={team.id} className={mine ? "tile mine" : "tile"} onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={mine ? 48 : 104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
 }
