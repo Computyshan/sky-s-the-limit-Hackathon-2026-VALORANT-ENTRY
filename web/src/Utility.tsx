@@ -11,8 +11,8 @@ const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before th
 const FIRST = 8;
 /** The list a coach goes back to, named after the type they had chosen. */
 const LISTS: Record<string, string> = { placeable: "Placeables", recon: "Recon", smoke: "Smokes", stall: "Stall & damage", flash: "Flashes", other: "Movement & other", all: "All utility" };
-/** With more pins than this on the map, only the most used ones keep their icon and the rest are dots. */
-const CROWD = 40;
+/** With more places than this, one that is closer than `NEAR` (in map widths) to a place they use more is left out. */
+const CROWD = 40, NEAR = matchMedia("(max-width: 700px)").matches ? 0.12 : 0.065;
 /** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
 const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined, loose: false };
 
@@ -39,7 +39,14 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const pins = useMemo(() => (show ? [] : (open ? [open] : data?.abilities ?? []).flatMap((a) => a.places).sort((a, b) => b.used.k - a.used.k)), [show, open, data]);
   /** The place used in the most rounds of everything on the map. With a single pin there is nothing to compare. */
   const top = pins.length > 1 ? pins[0] : undefined;
-  const avoid = useMemo(() => [...pins.map((s): [number, number] => [s.u, s.v]), ...(every ? spot?.wall?.setups ?? [] : []).map((w): [number, number] => [w.line[2], w.line[3]])], [pins, spot, every]);
+  /** The places to draw. `pins` is sorted by use, so the most used one of every area stays. */
+  const clear = useMemo(() => {
+    if (open || pins.length <= CROWD) return new Set(pins);
+    const kept: Spot[] = [];
+    for (const s of pins) if (kept.every((k) => Math.hypot(k.u - s.u, k.v - s.v) >= NEAR)) kept.push(s);
+    return new Set(kept);
+  }, [pins, open]);
+  const avoid = useMemo(() => [...[...clear].map((s): [number, number] => [s.u, s.v]), ...(every ? spot?.wall?.setups ?? [] : []).map((w): [number, number] => [w.line[2], w.line[3]])], [clear, spot, every]);
   const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
   const heat = open ? one.data?.heat : data?.heat;
   const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
@@ -105,7 +112,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
         {!show && <Wall of={spot} setup={setup} every={every} gaps={gaps} />}
         {raised !== spot && <Wall of={raised} />}
-        {pins.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => pin(s.id, s, { ...(spot && s !== spot && DOT), ...(!open && i >= CROWD && !same(s) && { ...DOT, size: 6 }), away: !open && !!raised && !same(s), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
+        {pins.filter((s) => clear.has(s) || same(s)).reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), away: !open && !!raised && !same(s), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: cast(spot, spot.zone) })}
         {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? cast(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
       </MapStage>
@@ -166,7 +173,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
             );
           })}</ol>
           {!open && list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
-          <p className="note">{!open && top && "★ marks the place used in the most rounds in this view. "}{!open && pins.length > CROWD && `Dots are places outside the ${CROWD} most used: point at one, or at an ability in the list, to see what it is. `}{!open && !show && "Places used only once are left out. "}Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
+          <p className="note">{!open && top && "★ marks the place used in the most rounds in this view. "}{clear.size < pins.length && `${pins.length - clear.size} places close to a more used one are hidden. Point at an ability, or open it, to see all of its places. `}{!open && !show && "Places used only once are left out. "}Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
         </>}
       </section>
     </div>
