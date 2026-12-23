@@ -11,6 +11,8 @@ node_modules/
 __pycache__/
 .env
 .venv/
+# PyCharm and WebStorm settings
+.idea/
 dist/
 web/public/riot/
 # Team logos belong to the teams
