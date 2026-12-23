@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type Card, type Habits, type Strength, type Team, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Lasts, More, NotExact, pct, Pin, Row, SIDES, Status } from "./ui";
+import { AddToPlan, Lasts, More, NotExact, pct, Pin, Row, SIDES, Status, Walls } from "./ui";
 
 const FIRST = 5;
 
@@ -36,6 +36,8 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
         <p><b>{picked + 1}. {card.title}</b><br />{pct(card.rate)} of rounds, other teams {card.others}%. {card.answer}</p>
         <button onClick={() => step(1)} aria-label="Next habit">→</button>
       </>}>
+        <Walls of={card?.spot} every />
+        {raised !== card && <Walls of={raised?.spot} />}
         {card?.pins.slice(1).map((s) => <Pin key={s.name} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} tag={s.name} size={13} />)}
         {cards.map((c, i) => pin(c.id, c, { dim: !!card && c !== card, label: `${i + 1}. ${c.title}`, onClick: () => open(c.id), onHover: (on: boolean) => light(on ? c.id : undefined) }))}
         {card && pin("open", card, { hot: true, tag: card.pins[0]?.name ?? tag(card, card.zone) })}

@@ -5,7 +5,7 @@ It leaves out win rates "with and without" a habit: in the backtest a 23 point d
 from collections import Counter, defaultdict
 
 from . import habits
-from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WATCH, class_of
+from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WALLS, WATCH, class_of
 from .engine import cluster, collect, games, operator, rate, spot
 
 PER_AGENT = 2      # cards about one agent, so a single player can't fill the page
@@ -76,6 +76,8 @@ def use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_sc
     if cls == "placeable":
         ours = tools(store, us, map_, CLEARS)
         return f"Break it before you go in: {ours}." if ours else "Bait it or shoot it before you go in."
+    if ability in WALLS and kind == "setup":
+        return "It's placed before the round starts. The map shows where it usually runs, so plan which side of it you want to be on."
     if kind == "setup":
         # The data has where the player stood, not where it landed, so don't pretend to know.
         return f"It goes out before the round starts, so expect the same one every time. Watch one replay to see where it lands from {zone}, then plan around that."

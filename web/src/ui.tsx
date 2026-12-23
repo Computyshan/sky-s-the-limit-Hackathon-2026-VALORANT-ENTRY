@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Count, Heat, Meta, Rate, Strength, Team } from "./api";
+import type { Count, Heat, Meta, Rate, Spot, Strength, Team } from "./api";
 import { At, useLens } from "./MapStage";
 
 export const SIDES: Record<string, string> = { defender: "Defense", attacker: "Attack" };
@@ -197,6 +197,15 @@ export function Toasts() {
   // Shown as a popover so it stays above a map in full screen.
   useEffect(() => { box.current?.hidePopover?.(); if (note) box.current?.showPopover?.(); }, [note]);
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
+}
+
+/** Where a wall runs. `every` also shows the other rounds, faintly, so a wall that moves around looks like one. */
+export function Walls({ of, every }: { of?: Pick<Spot, "walls"> | null; every?: boolean }) {
+  const lines = of?.walls?.lines ?? [];
+  return <g className="walls">{(every ? lines : lines.slice(0, 1)).map(([u, v, x, y], i) => {
+    const at = { x1: u * 1000, y1: v * 1000, x2: x * 1000, y2: y * 1000 };
+    return i ? <line key={i} className="other" {...at} /> : <g key={i}><line className="edge" {...at} /><line {...at} /></g>;
+  }).reverse()}</g>;
 }
 
 /** Sits on the map wherever the position isn't the utility's own, so nobody reads the player's position as the smoke's. */

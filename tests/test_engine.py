@@ -241,3 +241,23 @@ def test_smokes_placed_from_a_map_have_no_direction(store):
     aims = {a["ability"]: a["places"][0]["aim"] for a in engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]}
     assert aims.pop("cloudburst") is not None
     assert aims == {"sky-smoke": None, "ruse": None, "nebula-dissipate": None}
+
+
+def test_viper_wall_runs_from_the_player_the_way_they_faced(store):
+    for g in ("g1", "g2"):
+        # The same wall in four rounds, and another direction in one.
+        store.game(g)["casts"] += [[i, "p2", "toxic-screen", -10, 30, 10, 90] for i in range(4)] + [[5, "p2", "toxic-screen", -10, 30, 10, 0]]
+    (wall,) = engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]
+    (place,) = wall["places"]
+    lines, same = place["walls"]["lines"], place["walls"]["same"]
+    # 60 m along the player's own y axis, which runs across the map image. The usual one comes first.
+    assert lines[0] == [0.1, 0.3, 0.7, 0.3] and lines[-1] == [0.1, 0.3, 0.1, 0.9]
+    assert (len(lines), same) == (10, 8)
+    assert (place["u"], place["v"], place["aim"], place["exact"]) == (0.1, 0.3, 0, True)
+    trap = engine.utility(store, "T", Filters(map="test", cls="placeable"))["abilities"][0]["places"][0]
+    assert trap["walls"] is None
+
+
+def test_answer_for_viper_wall_uses_the_known_direction(store):
+    answer = insights.use_answer(store, "U", "test", "defender", "jett", "toxic-screen", "A Main", [{"round": 1, "t": -5}], None, False)
+    assert "replay" not in answer and "map" in answer
