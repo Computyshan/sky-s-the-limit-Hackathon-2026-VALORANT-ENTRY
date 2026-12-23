@@ -54,6 +54,17 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const drawn = show === "heat" ? (open ? [open] : data?.abilities ?? []) : pins;
   const from = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
   const raised = pins.find((s) => s.id === lit);
+  /** Which of the walls from the open place is drawn. Another place starts on its usual one again. */
+  const [chosen, choose] = useState<[string, number]>(["", 0]);
+  const setup = spot && chosen[0] === spot.id && spot.wall?.setups[chosen[1]] ? chosen[1] : 0;
+  /** The plan gets the wall that is on screen, not always the usual one. */
+  const add = (s: Spot) => {
+    const w = s.wall?.setups[setup];
+    if (!w) return send(s, `${who(s)} ${s.name} from ${s.zone}: ${s.used.k}/${s.used.n} rounds.`);
+    const [x1, y1, x2, y2] = w.line;
+    send({ ...s, u: x1, v: y1, aim: Math.round((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI) }, `${who(s)} ${s.name} from ${s.zone} toward ${w.toward}: ${w.n} of the ${s.wall!.of} walls from there.`);
+  };
+  const once = spot?.wall ? spot.wall.of - spot.wall.setups.reduce((n, w) => n + w.n, 0) : 0;
   return (
     <div className="work">
       <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
@@ -61,7 +72,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} /><NotExact of={drawn} heat={show === "heat"} /></>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
-        {!show && <Wall of={spot} />}
+        {!show && <Wall of={spot} setup={setup} />}
         {raised !== spot && <Wall of={raised} />}
         {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: from(spot, spot.zone) })}
@@ -93,13 +104,19 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                   {spot && a === open && <>
                     <p className="note tight">{a.places.length > 1 ? <><i className="spotdot" />Dots on the map are the other places. Point at one to see it.</> : `The only place ${self ? "we" : "they"} used it from more than once.`}</p>
                     {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
-                    {spot.wall && <p className="note tight"><b>The line on the map is the wall.</b> {spot.wall.same === spot.wall.of ? "It ran the same way every time" : `It ran this way in ${spot.wall.same} of ${spot.wall.of} rounds, and another way in the rest`}. Drawn at its full 60 m. It goes through walls.</p>}
+                    {spot.wall && <>
+                      <h3>{spot.wall.setups.length > 1 ? `${spot.wall.setups.length} different walls from ${spot.zone}` : `The wall from ${spot.zone}`}</h3>
+                      <ul className="places">{spot.wall.setups.map((w, i) => (
+                        <li key={i}><button aria-pressed={i === setup} onClick={() => choose([spot.id, i])}><b>Toward {w.toward}</b><small>{w.n} of {spot.wall!.of}</small><strong>{Math.round((100 * w.n) / spot.wall!.of)}%</strong></button></li>
+                      ))}</ul>
+                      <p className="note tight">The line on the map is the chosen wall at its full 60 m. It goes through walls.{once > 0 && ` ${once} more ${once === 1 ? "round" : "rounds"} had a wall aimed in a way they didn't repeat.`}</p>
+                    </>}
                     <dl>
                       <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>
                       <div><dt>When</dt><dd>{spot.when.filter((w) => w.n).map((w) => `${w.id === "Setup" ? "Before the round" : w.id}: ${w.n}`).join(", ")}</dd></div>
                     </dl>
                     <Evidence level={spot.strength} />
-                    <AddToPlan onClick={() => send(spot, `${who(spot)} ${spot.name} from ${spot.zone}: ${spot.used.k}/${spot.used.n} rounds.`)} />
+                    <AddToPlan onClick={() => add(spot)} />
                   </>}
                 </>}
               </Row>

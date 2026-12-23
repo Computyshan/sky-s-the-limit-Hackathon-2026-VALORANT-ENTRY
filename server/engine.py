@@ -172,15 +172,23 @@ def spot(store, map_, casts, rounds):
 
 
 def wall(store, map_, casts):
-    """Where a wall that starts at the player usually ran, and in how many rounds it was that one.
-    The same wall means it started within 4 m and would end within 10 m."""
+    """The different walls placed from here, the usual one first. One place can hide several: the same corner, aimed another way.
+    The same setup means it started within 4 m and would end within 10 m. Ones used only once are left out of `setups` but not of `of`."""
     long = WALLS.get(casts[0]["ability"])
     if not long:
         return None
-    ends = [((c["x"], c["y"]), (c["x"] + long * math.cos(math.radians(c["yaw"])), c["y"] + long * math.sin(math.radians(c["yaw"])))) for c in casts]
-    alike = [{c["round"] for c, b in zip(casts, ends) if math.dist(a[0], b[0]) <= SPOT and math.dist(a[1], b[1]) <= 10} for a in ends]
-    top = max(range(len(casts)), key=lambda i: len(alike[i]))
-    return {"line": [*store.uv(map_, *ends[top][0]), *store.uv(map_, *ends[top][1])], "same": len(alike[top]), "of": len({c["round"] for c in casts}), "usual": casts[top]}
+    left = [(c, (c["x"], c["y"]), (c["x"] + long * math.cos(math.radians(c["yaw"])), c["y"] + long * math.sin(math.radians(c["yaw"])))) for c in casts]
+    setups, usual = [], None
+    while left:
+        alike = [[b for b in left if math.dist(a[1], b[1]) <= SPOT and math.dist(a[2], b[2]) <= 10] for a in left]
+        best = max(range(len(left)), key=lambda i: len(alike[i]))
+        cast, start, end = left[best]
+        usual = usual or cast
+        n = len({b[0]["round"] for b in alike[best]})
+        if n > 1 or not setups:
+            setups.append({"line": [*store.uv(map_, *start), *store.uv(map_, *end)], "n": n, "toward": store.zone(map_, round(end[0]), round(end[1]))})
+        left = [b for b in left if b not in alike[best]]
+    return {"setups": setups, "of": len({c["round"] for c in casts}), "usual": usual}
 
 
 def heat(store, map_, points, size=2):

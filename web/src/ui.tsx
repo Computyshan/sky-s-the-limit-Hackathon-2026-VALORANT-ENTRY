@@ -199,10 +199,11 @@ export function Toasts() {
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
 }
 
-/** Where a wall usually runs. */
-export function Wall({ of }: { of?: Pick<Spot, "wall"> | null }) {
-  if (!of?.wall) return null;
-  const [x1, y1, x2, y2] = of.wall.line.map((n) => n * 1000), at = { x1, y1, x2, y2 };
+/** Where a wall runs: the usual setup unless another one is asked for. */
+export function Wall({ of, setup = 0 }: { of?: Pick<Spot, "wall"> | null; setup?: number }) {
+  const line = of?.wall?.setups[setup]?.line;
+  if (!line) return null;
+  const [x1, y1, x2, y2] = line.map((n) => n * 1000), at = { x1, y1, x2, y2 };
   return <g className="wall"><line className="edge" {...at} /><line {...at} /></g>;
 }
 

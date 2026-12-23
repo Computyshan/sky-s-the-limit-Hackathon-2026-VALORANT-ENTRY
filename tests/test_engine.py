@@ -246,11 +246,12 @@ def test_smokes_placed_from_a_map_have_no_direction(store):
 def test_viper_wall_runs_from_the_player_the_way_they_faced(store):
     for g in ("g1", "g2"):
         # The same wall in four rounds, and another direction in one.
-        store.game(g)["casts"] += [[i, "p2", "toxic-screen", -10, 30, 10, 90] for i in range(4)] + [[5, "p2", "toxic-screen", -10, 30, 10, 0]]
+        store.game(g)["casts"] += [[i, "p2", "toxic-screen", -10, 30, 10, 90] for i in range(4)] + [[5, "p2", "toxic-screen", -10, 30, 10, 0]] + ([[6, "p2", "toxic-screen", -10, 30, 10, 180]] if g == "g1" else [])
     (wall,) = engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]
     (place,) = wall["places"]
-    # 60 m along the player's own y axis, which runs across the map image. Only the usual one, not a line for every round.
-    assert place["wall"] == {"line": [0.1, 0.3, 0.7, 0.3], "same": 8, "of": 10}
+    # 60 m along the player's own y axis, which runs across the map image. Same place, two setups, and one wall they only tried once.
+    assert [(s["line"], s["n"]) for s in place["wall"]["setups"]] == [([0.1, 0.3, 0.7, 0.3], 8), ([0.1, 0.3, 0.1, 0.9], 2)]
+    assert place["wall"]["of"] == 11
     assert (place["u"], place["v"], place["aim"], place["exact"]) == (0.1, 0.3, 0, True)
     trap = engine.utility(store, "T", Filters(map="test", cls="placeable"))["abilities"][0]["places"][0]
     assert trap["wall"] is None
