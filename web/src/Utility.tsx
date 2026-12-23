@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Evidence, HeatKey, HeatLayer, pct, Pin, Row, Segments, SIDES, Status } from "./ui";
+import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segments, SIDES, Status } from "./ui";
 
 /** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
 const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
@@ -48,20 +48,23 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
     return () => removeEventListener("keydown", key);
   }, [closable]);
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
-  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const drawn = show === "heat" ? (open ? [open] : data?.abilities ?? []) : pins;
+  const from = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
   const raised = pins.find((s) => s.id === lit);
   return (
     <div className="work">
       <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
         place={route.place} onPlace={show === "plants" ? undefined : (place) => go({ place: place === route.place ? "" : place, pick: "" })}
-        toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />{closable && <button onClick={close} title="Close this ability (Esc)">← All abilities</button>}</>}
+        toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} /><NotExact of={drawn} heat={show === "heat"} /></>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
         {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
-        {!show && spot && pin("open", spot, { hot: true, tag: spot.zone })}
-        {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? `${raised.zone} ${pct(raised.used)}` : `${raised.name}, ${raised.zone}` })}
+        {!show && spot && pin("open", spot, { hot: true, tag: from(spot, spot.zone) })}
+        {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? from(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
       </MapStage>
       <section ref={panel} className={`panel ${loading ? "busy" : ""}`}>
+        {closable && <div className="backbar"><button onClick={close} title="Close this ability (Esc)">← All abilities</button></div>}
         {show === "plants" ? <>
           <h2>Where {self ? "we" : "they"} plant</h2>
           <ul className="plain">{data?.plants.sites.map((s) => <li key={s.site}><b>{s.site} site</b><span>{s.k} of {s.n} plants</span><strong>{pct(s)}</strong></li>)}</ul>
@@ -84,6 +87,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                     <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s.id)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
                   ))}</ul>
                   {spot && a === open && <>
+                    {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
                     <dl>
                       <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>
                       <div><dt>When</dt><dd>{spot.when.filter((w) => w.n).map((w) => `${w.id === "Setup" ? "Before the round" : w.id}: ${w.n}`).join(", ")}</dd></div>
@@ -96,7 +100,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
             );
           })}</ol>
           {list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
-          <p className="note">Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. The match data doesn't record where thrown utility lands.</p>
+          <p className="note">Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
         </>}
       </section>
     </div>

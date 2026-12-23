@@ -2,7 +2,7 @@
 import math
 from collections import Counter, defaultdict
 
-from .abilities import class_of
+from .abilities import EXACT, FROM_A_MAP, class_of
 from .habits import PISTOLS
 from .store import Store
 
@@ -149,8 +149,8 @@ def describe(store, map_, members, rounds):
     u, v = store.uv(map_, x, y)
     return {
         "id": f"{c['agent']}|{c['ability']}|{round(x)}|{round(y)}", "agent": c["agent"], "ability": c["ability"], "name": look["name"], "img": look["img"],
-        "cls": c["cls"], "zone": store.zone(map_, round(x), round(y)), "x": round(x), "y": round(y), "u": u, "v": v,
-        "aim": round(math.degrees(math.atan2(ay, ax))) if math.hypot(ax, ay) > 0.6 else None,
+        "cls": c["cls"], "exact": c["ability"] in EXACT, "zone": store.zone(map_, round(x), round(y)), "x": round(x), "y": round(y), "u": u, "v": v,
+        "aim": round(math.degrees(math.atan2(ay, ax))) if c["ability"] not in FROM_A_MAP and math.hypot(ax, ay) > 0.6 else None,
         "used": rate(len(used), len(able)), "strength": strength(len(used), len(able)), "maps": len({k[0] for k in used}),
         "players": [{"name": n, "n": len(s)} for n, s in sorted(who.items(), key=lambda i: -len(i[1]))],
         "when": [{"id": w[0], "n": len(when[w[0]])} for w in WINDOWS],
@@ -186,7 +186,7 @@ def utility(store, team, f, places=8):
         if k < 2:
             continue
         often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))[:places]
-        abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "used": rate(k, sum(agent in r["agents"] for r in rounds)),
+        abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "exact": ability in EXACT, "used": rate(k, sum(agent in r["agents"] for r in rounds)),
                           "places": [{**s, "id": f"{agent}|{ability}|{s['zone']}"} for s in (spot(store, f.map, g, rounds) for g in often)]})
     sites = Counter(store.site(f.map, p["x"], p["y"]) for p in plants)
     return {

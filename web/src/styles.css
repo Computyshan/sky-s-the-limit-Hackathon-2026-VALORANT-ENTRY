@@ -149,6 +149,9 @@ nav button:focus-visible { outline-offset: -4px; } nav button[aria-current]:focu
 
 .work { min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 440px; }
 .panel { scroll-behavior: smooth; overflow-y: auto; padding: 22px; background: var(--panel); }
+/* The way back to the list stays in view while an open ability scrolls under it. */
+.backbar { position: sticky; top: -22px; z-index: 2; margin: -22px -22px 16px; padding: 12px 22px; background: var(--panel); border-bottom: 1px solid var(--line); } .backbar button { width: 100%; text-align: left; font-weight: 600; }
+.backbar ~ .items :is(.item, .places li) { scroll-margin-top: 74px; }
 .panel > * + .items, .panel > * + .field, .panel > h2 + .row, .panel > * + .plain { margin-top: 16px; }
 .headline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 .items { display: grid; margin-bottom: 14px; }
@@ -216,6 +219,7 @@ dt { color: var(--mute); }
 .callout.hit:hover rect { fill: var(--ink); } .callout.on rect { fill: var(--paper); } .callout.on text { fill: var(--ink); stroke: none; font-weight: 700; }
 .stagebar { position: absolute; top: 14px; left: 14px; right: 70px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none; }
 .stagebar > * { pointer-events: auto; } .stagebar button:disabled { opacity: 1; color: var(--mute); }
+.notexact { margin: 0; padding: 9px 12px; background: var(--panel); border-left: 4px solid var(--warm); border-radius: 3px; font-size: 14px; line-height: 1.3; }
 .controls { position: absolute; right: 14px; top: 14px; display: grid; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; background: var(--panel); }
 .controls button { width: 44px; height: 42px; padding: 0; display: grid; place-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 .controls button:last-child { border-bottom: 0; }
@@ -224,10 +228,12 @@ dt { color: var(--mute); }
 .controls button:focus-visible { outline-offset: -4px; } .controls button[aria-pressed="true"]:focus-visible { outline-color: var(--ink); }
 .caption { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(760px, calc(100% - 40px)); display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: var(--panel); border-radius: 3px; box-shadow: 0 12px 40px #000b; }
 .hit { cursor: pointer; }
+.pin.loose .disc { stroke-dasharray: 5 4; }
 .pin.dim { opacity: .8; } .pin.dim:hover { opacity: 1; }
 .pin .disc { fill: #0b1420; stroke: var(--who); stroke-width: 3; }
 .pin:not(.hit) { pointer-events: none; }
-.pin.lit .disc { stroke: #fff; } .pin.hot .disc { fill: var(--who); stroke: #fff; stroke-width: 3; } .pin.hot image { filter: brightness(0); }
+.pin.lit .disc { stroke: #fff; } .pin.hot .disc { fill: var(--who); stroke: #fff; stroke-width: 3; } .pin.hot image:not(.face) { filter: brightness(0); }
+.pin .with circle { fill: #0b1420; stroke: #fff; stroke-width: 1.5; } .pin.hot .with image { filter: none; }
 .pin .ring { fill: none; } .pin:focus { outline: none; } .pin:focus-visible .ring { stroke: #fff; stroke-width: 3; }
 .pin .aim, .pin .dot { fill: var(--who); } .pin.hot .aim, .pin.hot .dot { fill: #fff; }
 /* Three rings show where to look when a pin opens, then it stays still. */
@@ -306,7 +312,7 @@ textarea { resize: vertical; }
   .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 128px; gap: 8px; } .maps li:first-child { grid-area: span 1 / span 2; } .maps li:first-child :is(b, strong) { font-size: 52px; } .maps li:first-child small { font-size: 14px; } .maps li:first-child .mapcard > :is(span, strong) { padding-bottom: 13px; gap: 5px; } .maps li:first-child span { padding-left: 14px; } .maps li:first-child strong { padding-right: 14px; } .mapcard b, .mapcard strong { font-size: 29px; } .mapcard span { padding: 0 0 11px 12px; } .mapcard strong { padding: 0 12px 11px 0; } .mapcard small { font-size: 13px; } .sumcard { padding: 12px; gap: 5px; } .sumcard b { font-size: 25px; } .sumcard small { font-size: 13px; } .sumcard i { display: none; }
   /* The map stays in view while the list scrolls under it, and the screens move to the thumb. */
   .scout { height: auto; min-height: 100dvh; display: block; padding-bottom: 60px; } .work { display: block; height: auto; } .stage { position: sticky; top: 0; z-index: 2; height: 40dvh; } .board .stage { position: relative; height: min(62dvh, 118vw); }
-  .item, .places li { scroll-margin: calc(40dvh + 8px) 0 72px; } .panel { padding: 16px; } h2 { font-size: 27px; }
+  .item, .places li { scroll-margin: calc(40dvh + 8px) 0 72px; } .panel { padding: 16px; } .backbar { top: 40dvh; margin: -16px -16px 14px; padding: 8px 16px; } .backbar ~ .items :is(.item, .places li) { scroll-margin-top: calc(40dvh + 66px); } h2 { font-size: 27px; }
   .scout > header .pop { flex: 1; min-width: 0; } .scout > header .popbtn { width: 100%; height: 56px; padding: 0 12px 0 8px; gap: 9px; } .scout > header .popbtn > span { flex: 1; min-width: 0; } .scout > header .popbtn small { display: none; } .scout > header .popbtn b { font-size: 22px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .scout > header .popbtn .logo { width: 40px; height: 40px; padding: 4px; } .scout > header .pop + .pop .popbtn { padding: 0 14px; background: linear-gradient(90deg, oklch(.17 .06 var(--hue) / .85), oklch(.17 .06 var(--hue) / .45)); }
   .scout > header .scene { left: 50%; width: 50%; -webkit-mask-image: none; mask-image: none; }
   nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding-bottom: env(safe-area-inset-bottom); background: var(--raise); } nav button { min-height: 58px; padding: 4px 2px; font-size: 16px; line-height: 1; white-space: normal; }
@@ -318,6 +324,9 @@ textarea { resize: vertical; }
   /* Two fingers zoom and turn the map, so those buttons give their room back. */
   .controls button:nth-child(-n+4) { display: none; } .controls { top: 8px; right: 8px; } .controls button { width: 38px; height: 38px; }
   .stagebar { top: 8px; left: 8px; right: 54px; }
+  /* The map is small here, so the warning goes under it instead of over the pins. */
+  .stage:not(:has(.caption)) .stagebar:has(.notexact) { bottom: 8px; align-content: space-between; } .stage:not(:has(.caption)) .stagebar:has(.notexact:only-child) { align-content: end; }
+  .notexact { flex: 1 0 100%; padding: 5px 10px; font-size: 12px; }
   .maprow { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; } .where svg { width: 116px; }
   .board:fullscreen { overflow-y: auto; } .stagebar .segments { flex-wrap: wrap; }
 }
