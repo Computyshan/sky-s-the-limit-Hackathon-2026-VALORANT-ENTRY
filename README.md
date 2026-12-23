@@ -3,7 +3,7 @@
 Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
 
 1. **Pick a team:** an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
-2. **Pick a map:** every map they played, with how often they won.
+2. **Pick a map:** every map they played, with how often they won. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
 3. **Read the analysis:** one team on one map, on defense or on attack.
    - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last
    - **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
@@ -56,6 +56,8 @@ A habit only helps if the team still has it next week, so we tested it. For ever
 "Above other teams" is measured after pulling small samples toward the other teams, as if 60 of their rounds were added (40 for the Operator and Odin). We chose those settings on the same matches, so treat the table as a good guide rather than a promise. Split into two halves of the teams, "likely to last" came out at 83% and 79%.
 
 The test also decided what to leave out. These looked convincing but mostly disappeared in later matches: favorite plant sites, how fast a team hits, repeating a site after a win, utility used after the plant, and how often a team wins with or without a habit.
+
+The match summary leaves out map ban and pick advice for the same reason. How much better or worse a team did on a map than on its other maps said nothing about its later results there (correlation -0.07 over 128 team and map pairs), and adding map records to a prediction of who wins made it worse. How often a team played a map barely carried over either (0.11 over 359 pairs). Lineups did: teams brought the same five agents as last time on that map 65% of the time.
 
 ## Data and licenses
 

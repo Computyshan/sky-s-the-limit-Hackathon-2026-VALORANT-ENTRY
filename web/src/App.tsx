@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { type Meta, type Team, useApi } from "./api";
 import MapSelect from "./MapSelect";
 import Scout from "./Scout";
+import Summary from "./Summary";
 import TeamSelect from "./TeamSelect";
 import { TeamLogo } from "./ui";
 
 export type Scope = { team: string; us: string; map: string; side: string; event: string; patch: string; comp: string; since: string; until: string };
-/** Team, then map, then analysis. An empty team or map means that step hasn't been answered yet. */
-export type Route = Scope & { tab: string };
+/** `maps` narrows the match summary, and `habit` is the card it was opened from.
+ * Team, then map, then analysis. An empty team or map means that step hasn't been answered yet. */
+export type Route = Scope & { tab: string; maps: string; habit: string };
 export type Go = (change: Partial<Route>, step?: boolean) => void;
-const EMPTY: Route = { team: "", us: "", map: "", side: "", event: "", patch: "", comp: "", since: "", until: "", tab: "" };
+const EMPTY: Route = { team: "", us: "", map: "", side: "", event: "", patch: "", comp: "", since: "", until: "", tab: "", maps: "", habit: "" };
 
 export const PERIODS = [["3", "Last 3 months"], ["6", "Last 6 months"], ["12", "Last 12 months"]];
 /** Counted back from the team's latest match, because rosters change and old habits mislead. */
@@ -55,6 +57,7 @@ function Steps({ meta }: { meta: Meta }) {
 
   if (!team) return <><TeamSelect meta={meta} ours={ours} pick={pickTeam} /><Credit meta={meta} /></>;
   const scope = { ...route, us: us?.id ?? "" };
+  if (!route.map && route.tab === "summary") return <><Summary meta={meta} team={team} us={us} route={scope} go={go} /><Credit meta={meta} /></>;
   if (!route.map) return <><MapSelect meta={meta} team={team} self={team.id === us?.id} route={scope} go={go} /><Credit meta={meta} /></>;
   return <Scout key={team.id} meta={meta} team={team} us={us} route={scope} go={go} />;
 }

@@ -4,7 +4,7 @@ from collections import Counter
 
 import pytest
 
-from server import engine, habits, insights
+from server import engine, habits, insights, summary
 from server.engine import Filters
 from server.store import Store
 
@@ -150,3 +150,34 @@ def test_team_names_and_missing_logos(store):
 def test_report_can_be_limited_to_one_map(store):
     assert engine.report(store, "T", Filters(map="test"))["games"] == 2
     assert engine.report(store, "T", Filters(map="other"))["games"] == 0
+
+
+def test_summary_has_lineup_and_clear_habits_only(store):
+    others(store, **{"use|cypher|trapwire|A Main": 10, "anchor|cypher|A": 90, "gun|operator": 5})
+    page = summary.summary(store, "T", "U", Filters())
+    (m,) = page["maps"]
+    assert (m["played"], m["enough"], m["current"]) == (2, False, True)
+    assert m["lineup"]["n"] == 2 and {p["name"] for p in m["lineup"]["players"]} == {"ann", "bo"}
+    assert len(m["defender"]) == 2 and m["attacker"] == []
+    assert all(c["level"] != "thin" for c in m["defender"])
+    assert summary.summary(store, "T", "U", Filters(since="2027-01-01"))["maps"] == []
+
+
+def test_map_nobody_plays_any_more_is_marked(store):
+    old = store.index[0]
+    store.index = [old | {"date": "2026-03-01T00:00:00Z", "map": "new"}] * 30 + [old]
+    assert summary.in_rotation(store, store.index[0]) == {"new"}
+    store.index = store.index[:5]
+    assert summary.in_rotation(store, store.index[0]) is None   # too few matches to say
+
+
+def test_habit_ids_stay_the_same_when_filters_change(store):
+    others(store, **{"use|cypher|trapwire|A Main": 10})
+    assert "test-defender-use-cypher-trapwire-a-main" in {c["id"] for c in cards(store)} & {c["id"] for c in cards(store, map="test", side="defender")}
+
+
+def test_never_says_to_break_what_cannot_be_broken(store):
+    answer = lambda ability, us="U": insights.use_answer(store, us, "test", "defender", "cypher", ability, "A Main", [{"round": 1, "t": -5}], None, False)
+    assert answer("trapwire") == "Break it before you go in: Shock Bolt (Sova, in 2 of our 2 maps here)."
+    assert answer("trapwire", us="nobody") == "Bait it or shoot it before you go in."   # no matches of ours: claim nothing about our agents
+    assert all("reak it" not in answer(a) and "A Main" in answer(a) for a in ("shear", "arc-rose", "cyber-cage"))

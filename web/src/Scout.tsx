@@ -32,8 +32,8 @@ export default function Scout({ meta, team, us, route: raw, go }: { meta: Meta; 
     <MapViews>
       <div className={self ? "scout self" : "scout"}>
         <header>
-          <TeamBanner team={team} self={self} size={48} onChange={() => go({ team: "", map: "" }, true)} />
-          <div className="mapname"><img src={meta.maps[route.map].banner ?? meta.maps[route.map].img} alt="" /><div><small>Map</small><b>{meta.maps[route.map].name}</b></div><button onClick={() => go({ map: "", comp: "" }, true)}>Change map</button></div>
+          <TeamBanner team={team} self={self} size={48} onChange={() => go({ team: "", map: "", tab: "" }, true)} />
+          <div className="mapname"><img src={meta.maps[route.map].banner ?? meta.maps[route.map].img} alt="" /><div><small>Map</small><b>{meta.maps[route.map].name}</b></div><button onClick={() => go({ map: "", comp: "", tab: "", habit: "" }, true)}>Change map</button></div>
         </header>
         <div className="bar2">
           <nav aria-label="Analysis">{TABS.map(([id, name]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go({ tab: id })}>{name}</button>)}</nav>

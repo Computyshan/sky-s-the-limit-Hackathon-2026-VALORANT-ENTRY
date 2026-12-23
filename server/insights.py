@@ -5,7 +5,7 @@ It leaves out win rates "with and without" a habit: in the backtest a 23 point d
 from collections import Counter, defaultdict
 
 from . import habits
-from .abilities import CLEARS, NEAR, VERSUS_OP, WATCH, class_of
+from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WATCH, class_of
 from .engine import cluster, collect, describe, games, operator, rate
 
 PER_AGENT = 2      # cards about one agent, so a single player can't fill the page
@@ -22,6 +22,8 @@ def tools(store, us, map_, table):
     """Our own utility for the job, from agents we actually play on this map."""
     rows = [g for g in store.by_team.get(us, []) if g["map"] == map_] if us else []
     picks = Counter(a for g in rows for a in g["comps"][us])
+    if len(rows) < 2:
+        return None   # one map says nothing about what we usually bring
     ours = [(a, n) for a, n in picks.most_common() if a in table and n >= OUR_PICK * len(rows)][:2]
     return names(f"{names(store.ability(a, b)['name'] for b in table[a])} ({store.riot['agents'][a]['name']}, in {n} of our {len(rows)} maps here)" for a, n in ours) if ours else None
 
@@ -44,17 +46,21 @@ def timing(casts):
     return "window", f"{early} to {late} seconds in" if late > early else f"about {late} seconds in"
 
 
+def points_to(sign):
+    """The site this utility gives away, if it does."""
+    return sign[0] if sign and sign[1] - sign[2] >= habits.SHIFT and sign[1] >= 0.5 else None
+
+
 def use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_scout):
     who, what, cls = store.riot["agents"][agent]["name"], store.ability(agent, ability)["name"], class_of(ability)
     kind, when = timing(casts)
     if side == "attacker":
         points = sign and sign[1] - sign[2] >= habits.SHIFT
-        tells = points and sign[1] >= 0.5
         if self_scout:
             text = f"It hints at {sign[0]}. Show it sometimes and finish elsewhere." if points else "Safe to keep: it doesn't give away the site."
         else:
             text = f"It watches for pushes: you'll be spotted coming through {zone} until it's broken. " if ability in WATCH and not zone.endswith(" Site") else ""
-            if tells:
+            if points_to(sign):
                 text += f"Lean {sign[0]} when you see it: about {round(100 * sign[1])}% of plants go there, against {round(100 * sign[2])}% usually."
             elif points:
                 text += f"{sign[0]} gets likelier when you see it, about {round(100 * sign[1])}% of plants against {round(100 * sign[2])}% usually, but it isn't the favorite."
@@ -65,9 +71,11 @@ def use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_sc
         return text.strip()
     if self_scout:
         return f"Move it in some rounds, or place it later. Opponents can plan for {zone}." if cls == "placeable" else f"Change the spot or the timing in some rounds. It usually comes {when}." if kind in ("early", "window") else f"Use it from somewhere other than {zone} in some rounds."
+    if ability in NOT_BREAKABLE:
+        return NOT_BREAKABLE[ability].format(who=who, zone=zone)
     if cls == "placeable":
         ours = tools(store, us, map_, CLEARS)
-        return f"Break it before you go in: {ours}." if ours else "Bait or break it before you go in. The agents we usually play here can't destroy it from range."
+        return f"Break it before you go in: {ours}." if ours else "Bait it or shoot it before you go in."
     if kind == "setup":
         # The data has where the player stood, not where it landed, so don't pretend to know.
         return f"It goes out before the round starts, so expect the same one every time. Watch one replay to see where it lands from {zone}, then plan around that."
@@ -95,7 +103,7 @@ def use_card(store, us, map_, side, h, found, rounds, sign, self_scout):
     notes = [["When", timing(casts)[1].capitalize()]]
     if side == "attacker" and sign:
         notes.append(["Plants after it", f"Best guess {round(100 * sign[1])}% on {sign[0]}, usually {round(100 * sign[2])}%. Based on {sign[3]} of their plants and on other teams"])
-    return {"kind": "utility", "zone": zone, "title": f"{store.riot['agents'][agent]['name']} {store.ability(agent, ability)['name']} {where} {zone}", "unit": f"rounds with {store.riot['agents'][agent]['name']}",
+    return {"kind": "utility", "zone": zone, "site": points_to(sign), "title": f"{store.riot['agents'][agent]['name']} {store.ability(agent, ability)['name']} {where} {zone}", "unit": f"rounds with {store.riot['agents'][agent]['name']}",
             "spot": spot(store, map_, casts, rounds), "answer": use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_scout), "notes": notes, "pins": []}
 
 
@@ -144,39 +152,41 @@ def gun_card(store, team, us, map_, h, f, self_scout):
             "notes": [["Who", names([f"{p['id']} ({p['k']})" for p in o["players"][:3]], "and")], ["Early positions", places]]}
 
 
-def insights(store, team, us, f, limit=8):
+def side_cards(store, team, us, f):
+    """Cards for one map and side, biggest difference to other teams first. f needs both."""
     self_scout, cards = team == us or not us, []
-    for map_ in [f.map] if f.map else list(dict.fromkeys(g["map"] for g in games(store, team, f))):
-        for side in [f.side] if f.side else ["defender", "attacker"]:
-            fm = f.but(map=map_, side=side)
-            rows = [habits.tally(habits.seen(store, store.game(g["id"]), team, side)) for g in games(store, team, fm)]
-            can, did = sum((c for c, _ in rows), Counter()), sum((d for _, d in rows), Counter())
-            others = store.others(map_, side, team)
-            found, rounds, _ = collect(store, team, fm)
-            seen, agents, made = set(), Counter(), 0
-            for h in habits.standouts(can, did, *others):
-                kind, *what = h["feature"]
-                level = habits.level(h["gap"])
-                if level == "thin" and made >= WEAK_UNTIL:
-                    break
-                # The same ability one callout further is the same habit.
-                same = (kind, what[0], what[1], what[2].split(" ")[0]) if kind == "use" else (kind, what[0])
-                if same in seen or (kind != "gun" and agents[what[0]] >= PER_AGENT):
-                    continue
-                if kind == "use":
-                    card = use_card(store, us, map_, side, h, found, rounds, habits.site_sign(can, did, *others, tuple(what)) if side == "attacker" else None, self_scout)
-                elif kind == "anchor":
-                    card = anchor_card(store, map_, h, found, rounds, self_scout)
-                else:
-                    card = gun_card(store, team, us, map_, h, fm, self_scout)
-                if not card:
-                    continue
-                seen.add(same)
-                agents[what[0]] += 1
-                made += 1
-                cards.append({"map": map_, "side": side, "rate": rate(h["k"], h["n"]), "others": round(100 * h["others"]), "expect": round(100 * h["expect"]), "level": level, "gap": h["gap"],
-                              "maps": sum(d[h["feature"]] > 0 for _, d in rows), "of": sum(c[habits.situation(h["feature"])] > 0 for c, _ in rows), **card})
-    cards = sorted(cards, key=lambda c: -c.pop("gap"))[:limit]
-    for i, c in enumerate(cards):
-        c["id"] = f"{team}-{i}"
-    return {"team": store.name(team), "self": self_scout, "cards": cards, "lasting": store.lasting}
+    rows = [habits.tally(habits.seen(store, store.game(g["id"]), team, f.side)) for g in games(store, team, f)]
+    can, did = sum((c for c, _ in rows), Counter()), sum((d for _, d in rows), Counter())
+    others = store.others(f.map, f.side, team)
+    found, rounds, _ = collect(store, team, f)
+    seen, agents = set(), Counter()
+    for h in habits.standouts(can, did, *others):
+        kind, *what = h["feature"]
+        level = habits.level(h["gap"])
+        if level == "thin" and len(cards) >= WEAK_UNTIL:
+            break
+        # The same ability one callout further is the same habit.
+        same = (kind, what[0], what[1], what[2].split(" ")[0]) if kind == "use" else (kind, what[0])
+        if same in seen or (kind != "gun" and agents[what[0]] >= PER_AGENT):
+            continue
+        if kind == "use":
+            card = use_card(store, us, f.map, f.side, h, found, rounds, habits.site_sign(can, did, *others, tuple(what)) if f.side == "attacker" else None, self_scout)
+        elif kind == "anchor":
+            card = anchor_card(store, f.map, h, found, rounds, self_scout)
+        else:
+            card = gun_card(store, team, us, f.map, h, f, self_scout)
+        if not card:
+            continue
+        seen.add(same)
+        agents[what[0]] += 1
+        cards.append({"id": "-".join([f.map, f.side, *h["feature"]]).replace(" ", "-").lower(), "map": f.map, "side": f.side, "rate": rate(h["k"], h["n"]),
+                      "others": round(100 * h["others"]), "expect": round(100 * h["expect"]), "level": level, "gap": h["gap"],
+                      "maps": sum(d[h["feature"]] > 0 for _, d in rows), "of": sum(c[habits.situation(h["feature"])] > 0 for c, _ in rows), **card})
+    return cards
+
+
+def insights(store, team, us, f, limit=8):
+    maps = [f.map] if f.map else list(dict.fromkeys(g["map"] for g in games(store, team, f)))
+    sides = [f.side] if f.side else ["defender", "attacker"]
+    cards = sorted((c for m in maps for s in sides for c in side_cards(store, team, us, f.but(map=m, side=s))), key=lambda c: -c["gap"])[:limit]
+    return {"team": store.name(team), "self": team == us or not us, "cards": cards, "lasting": store.lasting}

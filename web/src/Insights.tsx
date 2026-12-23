@@ -2,17 +2,20 @@ import { useMemo, useState } from "react";
 import { type Card, type Habits, type Strength, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { More, pct, Pin, Row, SIDES, Status } from "./ui";
+import { Lasts, More, pct, Pin, Row, SIDES, Status } from "./ui";
 
 const FIRST = 5;
-const LASTS: Record<Strength, string> = { strong: "Likely to last", fair: "May last", thin: "Early sign" };
 
 export default function Insights({ meta, route, go, send }: Screen) {
-  const { tab: _, ...scope } = route;
+  const { tab: _, habit, maps: __, ...scope } = route;
   const { data, error, loading } = useApi<Habits>("insights", scope);
-  const [open, setOpen] = useState<string | null>();
+  const [open, setOpen] = useState<string | null | undefined>(habit || undefined);
   const [all, setAll] = useState(false);
-  const cards = useMemo(() => (data?.cards ?? []).slice(0, all ? undefined : FIRST), [data, all]);
+  const cards = useMemo(() => {
+    const list = data?.cards ?? [];
+    // Coming from the match summary, the chosen habit may be further down the list.
+    return list.slice(0, all || list.findIndex((c) => c.id === habit) >= FIRST ? undefined : FIRST);
+  }, [data, all, habit]);
   const at = (c: Card): [number, number] => (c.spot ? [c.spot.u, c.spot.v] : c.at!);
   const avoid = useMemo(() => cards.map(at), [cards]);
   // undefined: nothing chosen yet, so start on the clearest habit. null: the coach closed them all.
@@ -56,7 +59,7 @@ export default function Insights({ meta, route, go, send }: Screen) {
               </div>
             </Row>
           ))}</ol>
-          {!all && data!.cards.length > FIRST && <button onClick={() => setAll(true)}>Show {data!.cards.length - FIRST} more</button>}
+          {cards.length < data!.cards.length && <button onClick={() => setAll(true)}>Show {data!.cards.length - FIRST} more</button>}
         </>}
       </section>
     </div>
@@ -67,7 +70,7 @@ export default function Insights({ meta, route, go, send }: Screen) {
 function Lasting({ level, test }: { level: Strength; test?: { n: number; lasted: number } }) {
   return (
     <p className="lasting">
-      <span className={`evidence ${level}`}><i /><i /><i />{LASTS[level]}</span>
+      <Lasts level={level} />
       {test && <small>We checked {test.n.toLocaleString()} habits this clear against later matches. {Math.round(test.lasted * 100)}% were still there.</small>}
     </p>
   );

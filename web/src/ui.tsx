@@ -16,6 +16,14 @@ export function Evidence({ level }: { level: Strength }) {
   return <span className={`evidence ${level}`} title={why}><i /><i /><i />{name}</span>;
 }
 
+const LASTS: Record<Strength, string> = { strong: "Likely to last", fair: "May last", thin: "Early sign" };
+/** How likely a habit is to still be there, from the backtest. */
+export function Lasts({ level }: { level: Strength }) {
+  return <span className={`evidence ${level}`}><i /><i /><i />{LASTS[level]}</span>;
+}
+
+export const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
 export function Bar({ rate, tone }: { rate: Rate; tone?: "us" }) {
   return (
     <span className={`bar ${tone ?? ""}`} title={`${rate.k} of ${rate.n}`}>

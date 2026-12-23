@@ -18,6 +18,14 @@ NEAR = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "arc-rose
 # Left behind to notice or stop players coming from the side.
 WATCH = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "spycam"}
 
+# Traps we can't tell a coach to break: Shear's wall is indestructible, Arc Rose can only be broken once its flash starts,
+# and we found no source that says Cyber Cage can be. https://playvalorant.com/en-us/agents/vyse/ and patch notes 11.08
+NOT_BREAKABLE = {
+    "shear": "It can't be broken, and its wall drops behind the first player through. Trigger it early, then go through {zone} together once the wall is gone.",
+    "arc-rose": "It can't be broken until it starts to flash. Go through {zone} in pairs, so someone can trade if the first player is blinded.",
+    "cyber-cage": "{who} can raise it at any moment. Don't go through {zone} one at a time.",
+}
+
 # Utility that destroys or disables placed utility from range. Deliberately short: only clear-cut cases,
 # because this list is game knowledge, not something counted from the data.
 CLEARS = {

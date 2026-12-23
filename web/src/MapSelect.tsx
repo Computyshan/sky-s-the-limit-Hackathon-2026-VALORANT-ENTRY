@@ -22,10 +22,11 @@ export default function MapSelect({ meta, team, self, route, go }: { meta: Meta;
     <main className="page">
       <TeamBanner team={team} self={self} size={88} onChange={() => go({ team: "", map: "" }, true)} />
       <div className="askline"><h2 className="ask">Which map?</h2><Period team={team} route={route} go={go} /></div>
+      {!!played.length && <button className="sumcard" onClick={() => go({ tab: "summary", maps: "" }, true)}><span><b>Match summary</b><small>Every map on one page, to print or keep open on match day</small></span><i aria-hidden="true">→</i></button>}
       {!data && <Status loading={loading} error={error} />}
       {data && !played.length && <p className="status">No matches in this period. Choose a longer one above.</p>}
       <ul className={`maps ${loading ? "busy" : ""}`}>{played.map((m) => (
-        <li key={m.map}><button className="mapcard" onClick={() => go({ map: m.map, tab: "insights", side: "defender" }, true)}>
+        <li key={m.map}><button className="mapcard" onClick={() => go({ map: m.map, tab: "insights", side: "defender", habit: "" }, true)}>
           <img src={meta.maps[m.map].banner ?? meta.maps[m.map].img} alt="" />
           <span><b>{meta.maps[m.map].name}</b><small>Won {m.won.k} of {m.played}{m.played < 3 && ", few matches"}</small></span>
           <strong>{pct(m.won)}</strong>

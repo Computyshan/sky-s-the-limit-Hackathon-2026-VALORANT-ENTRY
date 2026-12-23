@@ -32,12 +32,20 @@ export type Report = {
   maps: { map: string; played: number; won: Rate; attack: Rate; defense: Rate; pistol: Rate; last: string; comps: { agents: string[]; n: number }[] }[];
   players: { name: string; maps: number; agents: Count[]; kd: number; kpr: number; dpr: number; fk: Rate }[];
 };
+/** From pipeline/backtest.py: how much of this was still true in later matches. */
+export type Lasting = Partial<Record<Strength, { n: number; lasted: number }>> & { lineup?: { n: number; same: number; agents: number } };
 /** `rate` is what we counted, `others` is every other team, `expect` is the best guess for the next matches. */
 export type Card = {
   id: string; kind: "utility" | "anchor" | "operator"; map: string; side: string; title: string; zone: string; rate: Rate; unit: string; others: number; expect: number; level: Strength;
   maps: number; of: number; spot: Spot | null; at?: [number, number]; weapon?: string; answer: string; notes: [string, string][]; pins: Pick<Spot, "u" | "v" | "img" | "name" | "aim">[];
 };
-export type Habits = { team: string; self: boolean; cards: Card[]; lasting: Partial<Record<Strength, { n: number; lasted: number }>> };
+export type Habits = { team: string; self: boolean; cards: Card[]; lasting: Lasting };
+/** Match day on one page. Habits here are only the clear ones, at most two a side. */
+export type SummaryMap = {
+  map: string; played: number; enough: boolean; current: boolean; defender: Card[]; attacker: Card[];
+  lineup: { players: { name: string; agent: string }[]; n: number; last: string };
+};
+export type Summary = { team: string; self: boolean; games: number; from: string | null; to: string | null; maps: SummaryMap[]; lasting: Lasting };
 export type Options = Record<"maps" | "events" | "patches" | "comps" | "players" | "agents", Count[]>;
 
 export function useApi<T>(path: string, params: Record<string, string | undefined> | null) {

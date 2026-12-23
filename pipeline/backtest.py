@@ -7,6 +7,7 @@ import json
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date
 
 from feed import OUT, ROOT
 
@@ -43,6 +44,19 @@ def part(i):
     return found, simple
 
 
+def lineups(store):
+    """Does a team bring the lineup it used last time on that map? Earlier maps of the same match don't count."""
+    day, same, agents = lambda g: date.fromisoformat(g["date"][:10]).toordinal(), [], []
+    for team, rows in store.by_team.items():
+        for i, g in enumerate(rows):
+            before = [p for p in rows[:i] if p["map"] == g["map"] and p["series"] != g["series"] and day(g) - day(p) <= 182]
+            if len(before) >= 2:
+                last, now = set(before[-1]["comps"][team]), set(g["comps"][team])
+                same.append(last == now)
+                agents.append(len(last & now))
+    return {"n": len(same), "same": round(sum(same) / len(same), 3), "agents": round(sum(agents) / len(agents), 2)}
+
+
 if __name__ == "__main__":
     with ProcessPoolExecutor(PARTS) as pool:
         parts = list(pool.map(part, range(PARTS)))
@@ -54,4 +68,6 @@ if __name__ == "__main__":
         out[name] = {"n": len(rows), "lasted": round(mean([r[2] - r[3] >= CLEAR for r in rows]), 3)}
         print(f"{name:7} {len(rows):5} habits, lasted {out[name]['lasted']:.0%}, expected in {mean([r[1] for r in rows]):.0%} of rounds, later {mean([r[2] for r in rows]):.0%}, other teams {mean([r[3] for r in rows]):.0%}")
     print(f"for comparison, anything done in 30%+ of rounds: {len(simple)} habits, lasted {mean([r[1] - r[2] >= CLEAR for r in simple]):.0%}")
+    out["lineup"] = lineups(Store())
+    print("lineup same as last time on the map: {same:.0%} of {n}, {agents} of 5 agents".format(**out["lineup"]))
     (OUT / "backtest.json").write_text(json.dumps(out))
