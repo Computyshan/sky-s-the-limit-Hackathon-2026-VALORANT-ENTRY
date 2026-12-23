@@ -11,8 +11,8 @@ const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before th
 const FIRST = 8;
 /** The list a coach goes back to, named after the type they had chosen. */
 const LISTS: Record<string, string> = { placeable: "Placeables", recon: "Recon", smoke: "Smokes", stall: "Stall & damage", flash: "Flashes", other: "Movement & other", all: "All utility" };
-/** With more places than this, one that is closer than `NEAR` (in map widths) to a place they use more is left out. */
-const CROWD = 40, NEAR = matchMedia("(max-width: 700px)").matches ? 0.12 : 0.065;
+/** A place closer than this (in map widths) to one they use more is left out until its ability is pointed at. */
+const NEAR = matchMedia("(max-width: 700px)").matches ? 0.12 : 0.065;
 /** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
 const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined, loose: false };
 
@@ -41,7 +41,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const top = pins.length > 1 ? pins[0] : undefined;
   /** The places to draw. `pins` is sorted by use, so the most used one of every area stays. */
   const clear = useMemo(() => {
-    if (open || pins.length <= CROWD) return new Set(pins);
+    if (open) return new Set(pins);
     const kept: Spot[] = [];
     for (const s of pins) if (kept.every((k) => Math.hypot(k.u - s.u, k.v - s.v) >= NEAR)) kept.push(s);
     return new Set(kept);
