@@ -2,7 +2,7 @@
 import math
 from collections import Counter, defaultdict
 
-from .abilities import class_of
+from .abilities import FROM_A_MAP, class_of
 from .habits import PISTOLS
 from .store import Store
 
@@ -150,7 +150,7 @@ def describe(store, map_, members, rounds):
     return {
         "id": f"{c['agent']}|{c['ability']}|{round(x)}|{round(y)}", "agent": c["agent"], "ability": c["ability"], "name": look["name"], "img": look["img"],
         "cls": c["cls"], "zone": store.zone(map_, round(x), round(y)), "x": round(x), "y": round(y), "u": u, "v": v,
-        "aim": round(math.degrees(math.atan2(ay, ax))) if math.hypot(ax, ay) > 0.6 else None,
+        "aim": round(math.degrees(math.atan2(ay, ax))) if c["ability"] not in FROM_A_MAP and math.hypot(ax, ay) > 0.6 else None,
         "used": rate(len(used), len(able)), "strength": strength(len(used), len(able)), "maps": len({k[0] for k in used}),
         "players": [{"name": n, "n": len(s)} for n, s in sorted(who.items(), key=lambda i: -len(i[1]))],
         "when": [{"id": w[0], "n": len(when[w[0]])} for w in WINDOWS],

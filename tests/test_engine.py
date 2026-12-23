@@ -217,3 +217,12 @@ def test_missing_data_names_the_next_step(store):
     assert missing(folder) is None
     (folder / "index.json").unlink()
     assert "pipeline/extract.py" in missing(folder)
+
+
+def test_smokes_placed_from_a_map_have_no_direction(store):
+    # The player looks at a map while placing these, so where they faced says nothing about the smoke.
+    for g in ("g1", "g2"):
+        store.game(g)["casts"] += [[1, "p2", a, 5, 10, 10, 0] for a in ("sky-smoke", "ruse", "nebula-dissipate", "cloudburst")]
+    aims = {a["ability"]: a["places"][0]["aim"] for a in engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]}
+    assert aims.pop("cloudburst") is not None
+    assert aims == {"sky-smoke": None, "ruse": None, "nebula-dissipate": None}

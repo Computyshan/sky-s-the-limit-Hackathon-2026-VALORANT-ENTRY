@@ -15,6 +15,8 @@ CLASS_NAMES = {"placeable": "Placeable", "recon": "Recon", "smoke": "Smoke", "st
 
 # Placed at the player's feet or on a wall close by. Everything else can land somewhere the data doesn't record.
 NEAR = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "arc-rose", "interceptor", "rendezvous", "shear"}
+# Smokes placed on a map or from Astral Form. Where the player faced says nothing about where these go.
+FROM_A_MAP = {"sky-smoke", "ruse", "nebula-dissipate"}
 # Left behind to notice or stop players coming from the side.
 WATCH = {"trapwire", "alarmbot", "turret", "trademark", "sonic-sensor", "spycam"}
 

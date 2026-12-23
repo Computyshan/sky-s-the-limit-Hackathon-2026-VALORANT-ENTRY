@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Evidence, HeatKey, HeatLayer, pct, Pin, Row, Segments, SIDES, Status } from "./ui";
+import { AddToPlan, Evidence, HeatKey, HeatLayer, pct, Pin, Row, Segments, SIDES, SmokeNote, Status } from "./ui";
 
 /** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
 const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
@@ -33,12 +33,13 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const pick = (s: Spot) => go({ pick: s.id });
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
   const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const smokes = show === "heat" ? (open?.cls ?? cls) === "smoke" : pins.some((s) => s.cls === "smoke");
   const raised = pins.find((s) => s.id === lit);
   return (
     <div className="work">
       <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
         place={route.place} onPlace={show === "plants" ? undefined : (place) => go({ place: place === route.place ? "" : place, pick: "" })}
-        toolbar={<Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />}
+        toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />{smokes && <SmokeNote heat={show === "heat"} />}</>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
         {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s), onHover: (on: boolean) => light(on ? s.id : undefined) }))}

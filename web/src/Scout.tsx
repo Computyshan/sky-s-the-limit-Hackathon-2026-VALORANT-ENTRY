@@ -26,7 +26,7 @@ export default function Scout({ meta, team, us, route: raw, go, pickTeam }: { me
   const { data: options } = useApi<Options>("options", matches);
   const self = team.id === us?.id, name = meta.maps[map].name;
   const send: Send = (spot, note) =>
-    setDraft({ key: Date.now(), map, side, team: team.name, note, item: { type: spot.ability ? "ability" : "mark", agent: spot.agent, ability: spot.ability, img: spot.img ?? undefined, u: spot.u, v: spot.v, aim: spot.aim ?? undefined } });
+    setDraft({ key: Date.now(), map, side, team: team.name, note: spot.cls === "smoke" ? `${note} The icon marks where the player stood, not where the smoke landed.` : note, item: { type: spot.ability ? "ability" : "mark", agent: spot.agent, ability: spot.ability, img: spot.img ?? undefined, u: spot.u, v: spot.v, aim: spot.aim ?? undefined, text: spot.cls === "smoke" ? "Player stood here" : undefined } });
   const screen = { meta, route, go, scope: { ...matches, side }, send, self };
   const unplayed = tab !== "board" && !!options && !options.maps.some((m) => m.id === map);
   return (

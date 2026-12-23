@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type Card, type Habits, type Strength, type Team, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Lasts, More, pct, Pin, Row, SIDES, Status } from "./ui";
+import { AddToPlan, Lasts, More, pct, Pin, Row, SIDES, SmokeNote, Status } from "./ui";
 
 const FIRST = 5;
 
@@ -29,7 +29,7 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
   const narrowed = route.since || route.until || route.event || route.patch || route.comp;
   return (
     <div className="work">
-      <MapStage map={meta.maps[route.map]} avoid={avoid} tagged={[card?.zone, raised?.zone]} focus={data && (card ? at(card) : null)} caption={card && <>
+      <MapStage map={meta.maps[route.map]} avoid={avoid} tagged={[card?.zone, raised?.zone]} focus={data && (card ? at(card) : null)} toolbar={cards.some((c) => c.spot?.cls === "smoke") && <SmokeNote />} caption={card && <>
         <button onClick={() => step(-1)} aria-label="Previous habit">←</button>
         <p><b>{picked + 1}. {card.title}</b><br />{pct(card.rate)} of rounds, other teams {card.others}%. {card.answer}</p>
         <button onClick={() => step(1)} aria-label="Next habit">→</button>

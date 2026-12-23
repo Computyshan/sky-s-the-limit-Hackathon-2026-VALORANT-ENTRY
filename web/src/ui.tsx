@@ -196,6 +196,11 @@ export function Toasts() {
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
 }
 
+/** Sits on the map wherever smokes are drawn, so nobody reads the player's position as the smoke's. */
+export function SmokeNote({ heat }: { heat?: boolean }) {
+  return <p className="smokenote" role="note">{heat ? "Smoke heat shows" : "Smoke icons show"} <b>where the player stood</b>, not where the smoke landed.</p>;
+}
+
 export function AddToPlan({ onClick }: { onClick: () => void }) {
   return <div className="actions"><button className="primary" onClick={onClick}>Add to plan board</button></div>;
 }
