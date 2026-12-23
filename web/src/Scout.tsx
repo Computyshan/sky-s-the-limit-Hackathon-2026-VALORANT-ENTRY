@@ -25,8 +25,15 @@ export default function Scout({ meta, team, us, route: raw, go, pickTeam }: { me
   const [draft, setDraft] = useState<Draft | null>(null);
   const { data: options } = useApi<Options>("options", matches);
   const self = team.id === us?.id, name = meta.maps[map].name;
-  const send: Send = (spot, note) =>
-    setDraft({ key: Date.now(), map, side, team: team.name, note, item: { type: spot.ability ? "ability" : "mark", agent: spot.agent, ability: spot.ability, img: spot.img ?? undefined, u: spot.u, v: spot.v, aim: spot.aim ?? undefined } });
+  const send: Send = (spot, note) => {
+    // Only the player was there, so the board gets the player. An icon of the smoke would say it lands on them.
+    const away = spot.exact === false && spot.agent ? meta.agents[spot.agent] : undefined;
+    setDraft({
+      key: Date.now(), map, side, team: team.name,
+      note: away ? `${note} The icon is where the player stood, not the actual location of the ${spot.cls === "smoke" ? "smoke" : "utility"}.` : note,
+      item: { type: away ? "agent" : spot.ability ? "ability" : "mark", agent: spot.agent, ability: away ? undefined : spot.ability, img: away?.img ?? spot.img ?? undefined, u: spot.u, v: spot.v, aim: spot.aim ?? undefined, text: away ? `Uses ${spot.name} from here` : undefined },
+    });
+  };
   const screen = { meta, route, go, scope: { ...matches, side }, send, self };
   const unplayed = tab !== "board" && !!options && !options.maps.some((m) => m.id === map);
   return (

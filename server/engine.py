@@ -2,7 +2,7 @@
 import math
 from collections import Counter, defaultdict
 
-from .abilities import class_of
+from .abilities import EXACT, FROM_A_MAP, WALLS, class_of
 from .habits import PISTOLS
 from .store import Store
 
@@ -149,8 +149,8 @@ def describe(store, map_, members, rounds):
     u, v = store.uv(map_, x, y)
     return {
         "id": f"{c['agent']}|{c['ability']}|{round(x)}|{round(y)}", "agent": c["agent"], "ability": c["ability"], "name": look["name"], "img": look["img"],
-        "cls": c["cls"], "zone": store.zone(map_, round(x), round(y)), "x": round(x), "y": round(y), "u": u, "v": v,
-        "aim": round(math.degrees(math.atan2(ay, ax))) if math.hypot(ax, ay) > 0.6 else None,
+        "cls": c["cls"], "exact": c["ability"] in EXACT, "zone": store.zone(map_, round(x), round(y)), "x": round(x), "y": round(y), "u": u, "v": v,
+        "aim": round(math.degrees(math.atan2(ay, ax))) if c["ability"] not in FROM_A_MAP and math.hypot(ax, ay) > 0.6 else None,
         "used": rate(len(used), len(able)), "strength": strength(len(used), len(able)), "maps": len({k[0] for k in used}),
         "players": [{"name": n, "n": len(s)} for n, s in sorted(who.items(), key=lambda i: -len(i[1]))],
         "when": [{"id": w[0], "n": len(when[w[0]])} for w in WINDOWS],
@@ -162,7 +162,40 @@ def spot(store, map_, casts, rounds):
     """One place on the map: pin the busiest spot, but count the whole zone. The zone is where a player stood,
     because the average of several spots can fall in the zone next door."""
     out, top = describe(store, map_, casts, rounds), describe(store, map_, cluster(casts)[0], rounds)
-    return {**out, "zone": store.zone(map_, round(casts[0]["x"]), round(casts[0]["y"])), **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
+    drawn = wall(store, map_, casts)
+    if drawn:
+        # Pin the usual wall itself. The average of several directions is a wall nobody placed.
+        c = drawn.pop("usual")
+        u, v = store.uv(map_, c["x"], c["y"])
+        top = {"x": round(c["x"]), "y": round(c["y"]), "u": u, "v": v, "aim": round(store.turn(map_, c["yaw"]))}
+    return {**out, "wall": drawn, "zone": store.zone(map_, round(casts[0]["x"]), round(casts[0]["y"])), **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
+
+
+def wall(store, map_, casts):
+    """The different walls placed from here, the usual one first. One place can hide several: the same corner, aimed another way.
+    Nobody throws it exactly the same twice, so first the throws that end within 10 m of each other make a setup, and then
+    every throw joins the nearest setup it is within 15 m of. `line` is the most typical throw."""
+    long = WALLS.get(casts[0]["ability"])
+    if not long:
+        return None
+    left = [(c, (c["x"], c["y"]), (c["x"] + long * math.cos(math.radians(c["yaw"])), c["y"] + long * math.sin(math.radians(c["yaw"])))) for c in casts]
+    every, middles = list(left), []
+    apart = lambda a, b: math.dist(a[2], b[2]) if math.dist(a[1], b[1]) <= SPOT else math.inf
+    while left:
+        alike = [[b for b in left if apart(a, b) <= 10] for a in left]
+        best = max(range(len(left)), key=lambda i: len(alike[i]))
+        # A few stray throws next to a setup belong to it, rather than being a setup of their own.
+        if not any(apart(left[best], m) <= 15 for m in middles):
+            middles.append(left[best])
+        left = [b for b in left if b not in alike[best]]
+    members = [[] for _ in middles]
+    for t in every:
+        near = min(range(len(middles)), key=lambda i: apart(t, middles[i]))
+        members[near if apart(t, middles[near]) < math.inf else 0].append(t)
+    line = lambda t: [*store.uv(map_, *t[1]), *store.uv(map_, *t[2])]
+    found = sorted(zip(middles, members), key=lambda f: -len({t[0]["round"] for t in f[1]}))
+    return {"setups": [{"line": line(m), "n": len({t[0]["round"] for t in ts}), "toward": store.zone(map_, round(m[2][0]), round(m[2][1])), "throws": [line(t) for t in ts]} for m, ts in found if ts],
+            "of": len({c["round"] for c in casts}), "usual": found[0][0][0]}
 
 
 def heat(store, map_, points, size=2):
@@ -174,7 +207,7 @@ def heat(store, map_, points, size=2):
     return {"cells": out, "max": max((c[2] for c in out), default=0), "size": abs(size * store.riot["maps"][map_]["xm"])}
 
 
-def utility(store, team, f, places=8):
+def utility(store, team, f):
     """Each ability, and the places it was used from in two or more rounds. Places are zones, counted the way key habits are."""
     found, rounds, plants = collect(store, team, f)
     groups = defaultdict(lambda: defaultdict(list))
@@ -185,8 +218,8 @@ def utility(store, team, f, places=8):
         k = len({c["round"] for g in zones.values() for c in g})
         if k < 2:
             continue
-        often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))[:places]
-        abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "used": rate(k, sum(agent in r["agents"] for r in rounds)),
+        often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))
+        abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "exact": ability in EXACT, "used": rate(k, sum(agent in r["agents"] for r in rounds)),
                           "places": [{**s, "id": f"{agent}|{ability}|{s['zone']}"} for s in (spot(store, f.map, g, rounds) for g in often)]})
     sites = Counter(store.site(f.map, p["x"], p["y"]) for p in plants)
     return {
