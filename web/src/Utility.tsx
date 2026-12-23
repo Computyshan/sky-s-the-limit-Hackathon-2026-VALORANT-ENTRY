@@ -1,0 +1,88 @@
+import { useMemo, useState } from "react";
+import { type Spot, type Utility, useApi } from "./api";
+import MapStage from "./MapStage";
+import type { Screen } from "./Scout";
+import { AddToPlan, Evidence, HeatKey, HeatLayer, pct, Pin, Row, Segments, SIDES, Status } from "./ui";
+
+/** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
+const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
+const FIRST = 8;
+
+/** One row per ability, with the places it is used from inside. The map shows the busiest place of each, or every place of the open one. */
+export default function UtilityView({ meta, route, go, scope, send, self }: Screen) {
+  const [lit, light] = useState<string>();
+  const [all, setAll] = useState(false);
+  const cls = route.cls || "placeable";
+  const query = { ...scope, player: route.player, agent: route.agent, place: route.place, phase: route.phase, cls: cls === "all" ? "" : cls };
+  const { data, error, loading, retry } = useApi<Utility>("utility", query);
+  const [agent, ability, zone] = route.pick.split("|");
+  const list = useMemo(() => {
+    const rows = data?.abilities ?? [];
+    return rows.slice(0, all || rows.findIndex((a) => a.agent === agent && a.ability === ability) >= FIRST ? undefined : FIRST);
+  }, [data, all, agent, ability]);
+  const open = list.find((a) => a.agent === agent && a.ability === ability);
+  const spot = open && (open.places.find((s) => s.zone === zone) ?? open.places[0]);
+  const narrowed = [route.player, route.agent, route.place, route.event, route.patch, route.comp].some(Boolean);
+  const attack = route.side === "attacker";
+  const show = route.show === "plants" && !attack ? "" : route.show;
+  const pins = useMemo(() => (show ? [] : open ? open.places : list.flatMap((a) => a.places.slice(0, 1))), [show, open, list]);
+  const avoid = useMemo(() => pins.map((s): [number, number] => [s.u, s.v]), [pins]);
+  const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
+  const heat = open ? one.data?.heat : data?.heat;
+  const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
+  const pick = (s: Spot) => go({ pick: s.id });
+  const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
+  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const raised = pins.find((s) => s.id === lit);
+  return (
+    <div className="work">
+      <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
+        place={route.place} onPlace={show === "plants" ? undefined : (place) => go({ place: place === route.place ? "" : place, pick: "" })}
+        toolbar={<Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />}
+        caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
+        {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
+        {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
+        {!show && spot && pin("open", spot, { hot: true, tag: spot.zone })}
+        {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? `${raised.zone} ${pct(raised.used)}` : `${raised.name}, ${raised.zone}` })}
+      </MapStage>
+      <section className={`panel ${loading ? "busy" : ""}`}>
+        {show === "plants" ? <>
+          <h2>Where {self ? "we" : "they"} plant</h2>
+          <ul className="plain">{data?.plants.sites.map((s) => <li key={s.site}><b>{s.site} site</b><span>{s.k} of {s.n} plants</span><strong>{pct(s)}</strong></li>)}</ul>
+          <p className="note"><i className="swatch won" /> round won <i className="swatch" /> round lost</p>
+        </> : <>
+          <h2>Where {self ? "we" : "they"} use utility on {SIDES[route.side].toLowerCase()}</h2>
+          <div className="row">
+            <label className="field"><span>Type of utility</span><select value={cls} onChange={(e) => go({ cls: e.target.value, pick: "" })}>{Object.entries(meta.classes).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="all">All utility</option></select></label>
+            <label className="field"><span>Time in round</span><select value={route.phase} onChange={(e) => go({ phase: e.target.value, pick: "" })}>{TIMES.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+          </div>
+          <Status loading={loading && !data} error={error} retry={retry} empty={data && !list.length ? `Nothing repeated ${route.place ? `at ${route.place}` : "here"}. Try another type of utility, a longer period${narrowed ? ", or turn off a filter above" : ""}.` : undefined} />
+          {show === "heat" && heat && <HeatKey max={heat.max} unit="rounds" />}
+          <ol className="items">{list.map((a) => {
+            const id = `${a.agent}|${a.ability}`, busiest = a.places[0];
+            return (
+              <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => go({ pick: a === open ? "" : id })}
+                lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={who(a)} rate={a.used} art={meta.agents[a.agent]?.portrait}>
+                {!a.places.length ? <p className="note tight">Used in {a.used.k} rounds, never twice from the same place.</p> : <>
+                  <ul className="places">{a.places.map((s) => (
+                    <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
+                  ))}</ul>
+                  {spot && a === open && <>
+                    <dl>
+                      <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>
+                      <div><dt>When</dt><dd>{spot.when.filter((w) => w.n).map((w) => `${w.id === "Setup" ? "Before the round" : w.id}: ${w.n}`).join(", ")}</dd></div>
+                    </dl>
+                    <Evidence level={spot.strength} />
+                    <AddToPlan onClick={() => send(spot, `${who(spot)} ${spot.name} from ${spot.zone}: ${spot.used.k}/${spot.used.n} rounds.`)} />
+                  </>}
+                </>}
+              </Row>
+            );
+          })}</ol>
+          {list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
+          <p className="note">Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. The match data doesn't record where thrown utility lands.</p>
+        </>}
+      </section>
+    </div>
+  );
+}

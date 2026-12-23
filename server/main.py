@@ -1,0 +1,86 @@
+"""API plus the built web app. Only grouped results leave this server, never feed rows."""
+import pathlib
+from functools import lru_cache
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import engine, insights as cards, summary as sheet
+from .abilities import CLASS_NAMES
+from .store import Store, missing
+
+app = FastAPI(title="C9 VALORANT scouting")
+app.add_middleware(GZipMiddleware)
+DIST = pathlib.Path(__file__).resolve().parent.parent / "web" / "dist"
+
+
+@lru_cache(1)
+def store():
+    if problem := missing():
+        raise HTTPException(503, problem)   # not cached, so it works as soon as the step is done
+    return Store()
+
+
+def filters(team, needs_map=False, **kw):
+    s = store()
+    if team not in s.by_team:
+        raise HTTPException(404, "Unknown team")
+    kw = {k: v or None for k, v in kw.items()}
+    kw["weapon"] = kw.get("weapon") or "operator"
+    if needs_map and not kw.get("map"):
+        raise HTTPException(422, "Choose a map")
+    if kw.get("map") and kw["map"] not in s.riot["maps"]:
+        raise HTTPException(404, "Unknown map")
+    return engine.Filters(**kw)
+
+
+@app.get("/api/meta")
+def meta():
+    s = store()
+    teams = [{"id": t, "name": s.name(t), "maps": len(g), "last": g[-1]["date"][:10], "circuit": g[-1]["event"].split(" - ")[0], "logo": s.logos.get(t)} for t, g in s.by_team.items()]
+    return {"teams": sorted(teams, key=lambda t: t["name"].lower()), "maps": {k: {**m, "zones": [{"name": z["name"], "uv": s.uv(k, z["x"], z["y"])} for z in m["zones"]]} for k, m in s.riot["maps"].items()},
+            "agents": s.riot["agents"], "classes": CLASS_NAMES, "totals": {"maps": len(s.index), "rounds": sum(g["rounds"] for g in s.index)}}
+
+
+@app.get("/api/options")
+def options(team: str, map: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = ""):
+    return engine.options(store(), team, filters(team, map=map, event=event, patch=patch, since=since, until=until, comp=comp))
+
+
+@app.get("/api/report")
+def report(team: str, map: str = "", event: str = "", patch: str = "", since: str = "", until: str = ""):
+    return engine.report(store(), team, filters(team, map=map, event=event, patch=patch, since=since, until=until))
+
+
+@app.get("/api/utility")
+def utility(team: str, map: str = "", side: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = "",
+            player: str = "", agent: str = "", ability: str = "", cls: str = "", phase: str = "", place: str = ""):
+    return engine.utility(store(), team, filters(team, True, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp,
+                                                 player=player, agent=agent, ability=ability, cls=cls, phase=phase, place=place))
+
+
+@app.get("/api/operator")
+def operator(team: str, map: str = "", side: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = "",
+             player: str = "", agent: str = "", weapon: str = "operator"):
+    return engine.operator(store(), team, filters(team, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp,
+                                                  player=player, agent=agent, weapon=weapon))
+
+
+@app.get("/api/insights")
+def insights(team: str, us: str = "", map: str = "", side: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = ""):
+    return cards.insights(store(), team, us or None, filters(team, map=map, side=side, event=event, patch=patch, since=since, until=until, comp=comp))
+
+
+@app.get("/api/summary")
+def summary(team: str, us: str = "", since: str = "", until: str = ""):
+    return sheet.summary(store(), team, us or None, filters(team, since=since, until=until))
+
+
+if DIST.exists():
+    app.mount("/", StaticFiles(directory=DIST, html=True))
+else:
+    @app.get("/")
+    def not_built():
+        return PlainTextResponse('The screens aren\'t built yet. Run "npm install" and "npm run build" in the web folder, then restart this server.', 503)

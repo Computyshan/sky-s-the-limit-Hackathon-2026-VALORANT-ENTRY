@@ -1,0 +1,20 @@
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+# Built from the data
+data/
+node_modules/
+__pycache__/
+.env
+.venv/
+# PyCharm and WebStorm settings
+.idea/
+dist/
+web/public/riot/
+# Team logos belong to the teams
+web/public/logos/
+.pytest_cache/
