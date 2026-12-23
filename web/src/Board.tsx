@@ -270,6 +270,12 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       setTemp(null);
       if (typeNext.current) { typeNext.current = false; labelBox.current?.focus(); labelBox.current?.select(); }
     },
+    right: (on) => {
+      const id = on.closest("[data-id]")?.getAttribute("data-id");
+      if (!id) return;
+      setItems(step.items.filter((i) => i.id !== id));
+      if (id === picked) pick(undefined);
+    },
     // A second finger means the coach is zooming, so take back whatever the first one just did.
     cancel: () => {
       drag.current = pen.current = rub.current = null; typeNext.current = false; burst.current.tag = "";
@@ -414,7 +420,7 @@ const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Pla
 const KEYS: [string, [string, string][]][] = [
   ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["Esc", "Back to Select"]]],
   ["Steps", [["1 to 9", "Open a step"], [", or .", "Previous or next step"], ["N", "Add step"], ["Shift+N", "Add empty step"], ["R", "Rename step"], ["< or >", "Move step earlier or later"], ["Shift+Delete", "Remove step"]]],
-  ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"]]],
+  ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"], ["Right-click", "Remove any item"]]],
   ["Plan", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo"], ["?", "Show this list"]]],
 ];
 

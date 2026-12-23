@@ -28,7 +28,7 @@ export function At({ u, v, children, ...g }: { u: number; v: number; children: R
   return <g {...g}><g className="at" data-at={`${u * 1000},${v * 1000}`} style={{ transform: `translate(${u * 1000}px, ${v * 1000}px) rotate(${-rot}deg) scale(${px * zoom ** -0.8})` }}>{children}</g></g>;
 }
 
-export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void };
+export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void; /** A right click that didn't turn the map. */ right: (on: Element) => void };
 /** `look` gives how far the map is turned now, in degrees, and how much of the map one screen pixel covers. `showAll` zooms out to the whole map, without turning it, and returns a way back. */
 export type StageHandle = { svg: SVGSVGElement; look: () => { rot: number; unit: number }; showAll: () => () => void };
 
@@ -141,6 +141,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   const up = (e: React.PointerEvent) => {
     if (!fingers.current.delete(e.pointerId)) return;
     if (act.current?.mode === "edit") edit?.up();
+    if (act.current?.mode === "turn" && !act.current.moved && e.button === 2) edit?.right(e.target as Element);
     // Lifting one of two fingers carries on as a drag with the other.
     const [left] = fingers.current.values();
     act.current = left ? { mode: "pan", from: left, view: latest.current, moved: true } : null;
