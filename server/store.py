@@ -18,6 +18,7 @@ class Store:
         self.data = data
         self.index, self.riot, self.space = read("index.json"), read("riot.json"), read("space.json")
         self.baseline = read("baseline.json") if (data / "baseline.json").exists() else {}
+        self.logos = read("logos.json") if (data / "logos.json").exists() else {}
         self.by_team = {}
         for g in self.index:
             for t in g["teams"]:
@@ -30,7 +31,8 @@ class Store:
         return json.loads((self.data / "games" / f"{game_id}.json").read_text())
 
     def name(self, team):
-        return self.by_team[team][-1]["teams"][team][0]
+        """Without the "(2)" GRID adds to tell apart teams that share a name."""
+        return re.sub(r"\s*\(\d+\)$", "", self.by_team[team][-1]["teams"][team][0]).strip()
 
     def _zone(self, map_, x, y):
         """Name of the closest official callout, for a spot in whole metres."""

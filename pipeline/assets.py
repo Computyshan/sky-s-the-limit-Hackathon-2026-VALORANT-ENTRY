@@ -39,8 +39,8 @@ def main():
         if not m["xMultiplier"] or not m["displayIcon"]:
             continue
         key = slug(m["displayName"])
-        jobs.append((m["displayIcon"], f"maps/{key}.png"))
-        maps[key] = {"name": m["displayName"], "img": f"/riot/maps/{key}.png",
+        jobs += [(m["displayIcon"], f"maps/{key}.png"), (m["listViewIcon"], f"banners/{key}.png")]
+        maps[key] = {"name": m["displayName"], "img": f"/riot/maps/{key}.png", "banner": f"/riot/banners/{key}.png",
                      # image u = y * xm + xa, v = x * ym + ya, with x and y in metres
                      "xm": m["xMultiplier"] * 100, "xa": m["xScalarToAdd"], "ym": m["yMultiplier"] * 100, "ya": m["yScalarToAdd"],
                      "zones": [{"name": f"{c['superRegionName'].replace(' Side', '')} {c['regionName']}", "area": c["superRegionName"],

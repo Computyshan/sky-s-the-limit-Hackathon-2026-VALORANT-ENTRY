@@ -2,12 +2,16 @@
 
 Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
 
-- **Insights:** the strongest habits, how often they happen, how that compares with all teams, and a suggested answer
-- **Team report:** maps, sides, pistols, compositions and players, next to our own numbers
-- **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
-- **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
-- **Board:** draw a plan step by step, add notes, and export it as an image or file
-- **Scout ourselves:** the same analysis on Cloud9
+1. **Pick a team:** an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
+2. **Pick a map:** every map they played, with how often they won.
+3. **Read the analysis:** one team on one map, on defense or on attack.
+   - **Key habits:** what they repeat most, numbered on the map, with a suggested answer
+   - **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
+   - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
+   - **Stats:** results, agents and players, next to our own numbers
+   - **Plan board:** draw a plan step by step, add notes, and save it as an image or file
+
+**Moving the map:** scroll to zoom, drag to move, and hold Shift while dragging to turn it. On a touch screen, use two fingers. The buttons next to the map do the same, plus reset, place names and full screen. With the map selected, the keys are `+` `-` `[` `]` `0` `F` and the arrows.
 
 ## Run it
 
@@ -16,6 +20,7 @@ Needs Python 3.14+, [uv](https://docs.astral.sh/uv/) and Node 22+. Clone the [ha
 ```bash
 uv sync
 uv run python pipeline/assets.py     # map and ability images, map calibration
+uv run python pipeline/logos.py      # team logos, about 5 minutes. Optional
 uv run python pipeline/extract.py    # about 10 minutes on 12 cores, 80 MB
 uv run python pipeline/baseline.py   # what is normal for all teams
 cd web && npm install && npm run build && cd ..
@@ -33,8 +38,9 @@ While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pyte
 - **Holding a weapon** means having it when the round starts. Mid-round pickups aren't in the feed.
 - **Forward** means ground where at least 25% of the players standing there in the first 25 seconds, across all matches, are attackers.
 - **Suggested answers** are written rules (`server/engine.py`, `server/abilities.py`). The evidence under each one is counted from matches.
+- **Team logos** are matched on name and shared players. A team without a sure match gets a shield with its initials.
 - Maps GRID marks invalid or unfinished are left out.
 
 ## Data and licenses
 
-The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. This project isn't endorsed by Riot Games.
+The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. So are the team logos, which belong to the teams and are downloaded from vlr.gg by `pipeline/logos.py`. This project isn't endorsed by Riot Games.

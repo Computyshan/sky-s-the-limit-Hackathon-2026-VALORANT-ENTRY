@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import type { Count, GameMap, Heat, Meta, Rate, Strength } from "./api";
+import { type ReactNode, useState } from "react";
+import type { Count, Heat, Meta, Rate, Strength, Team } from "./api";
+import { At, useLens } from "./MapStage";
 
 export const SIDES: Record<string, string> = { defender: "Defense", attacker: "Attack" };
 const STRENGTH: Record<Strength, [string, string]> = {
@@ -52,17 +53,6 @@ export function AgentIcon({ meta, id, size = 24 }: { meta: Meta; id: string; siz
   return a ? <img className="agent" src={a.img} alt={a.name} title={a.name} width={size} height={size} /> : <span>{id}</span>;
 }
 
-/** The minimap in a 1000 x 1000 space, so a 0-1 map position is just multiplied by 1000. */
-export function MapView({ map, labels = true, children, ...svg }: { map: GameMap; labels?: boolean; children?: ReactNode } & React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg viewBox="0 0 1000 1000" className="map" role="img" aria-label={`${map.name} minimap`} {...svg}>
-      <image href={map.img} width="1000" height="1000" opacity="0.62" />
-      {labels && map.zones.map((z, i) => <text key={i} className="callout" x={z.uv[0] * 1000} y={z.uv[1] * 1000}>{z.name}</text>)}
-      {children}
-    </svg>
-  );
-}
-
 const RAMP = ["#2b5f8c", "#2f86b5", "#3fb0c9", "#8fd3b0", "#f2e29b"];
 export function HeatLayer({ heat }: { heat: Heat }) {
   const s = heat.size * 1000;
@@ -76,8 +66,56 @@ export function HeatKey({ max, unit }: { max: number; unit: string }) {
   return <div className="key"><span>Fewer</span>{RAMP.map((c) => <i key={c} style={{ background: c }} />)}<span>More (up to {Math.round(max)} {unit})</span></div>;
 }
 
-export function Status({ loading, error, empty }: { loading: boolean; error?: string; empty?: string }) {
+/** The team's own logo, or the same shield with initials when there isn't one or it won't load. */
+export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {
+  const [broken, setBroken] = useState<string>();
+  if (team.logo && broken !== team.logo) return <img className="logo" src={team.logo} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(team.logo!)} />;
+  const words = team.name.match(/[\p{L}\p{N}]+/gu) ?? ["?"];
+  const initials = (words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 2)).toUpperCase();
+  return (
+    <svg className="logo default" viewBox="0 0 48 48" width={size} height={size} aria-hidden="true">
+      <path d="M24 3 42 9v15c0 11-7.5 17.5-18 21C13.5 41.5 6 35 6 24V9Z" /><text x="24" y="29.5">{initials}</text>
+    </svg>
+  );
+}
+
+/** A marker on the map. `aim` is the way the player faced, so it turns with the map while the icon stays upright. */
+export function Pin({ u, v, img, aim, n, tag, hot, dim, size = 15, onClick, label }: {
+  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; dim?: boolean; size?: number; onClick?: () => void; label?: string;
+}) {
+  const { rot } = useLens();
+  const r = hot ? size + 4 : size;
+  return (
+    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${dim ? "dim" : ""} ${onClick ? "hit" : ""}`} onClick={onClick}>
+      {label && <title>{label}</title>}
+      {hot && <circle className="pulse" r={r + 14} />}
+      {aim != null && <path className="aim" d={`M${r + 2} -7 L${r + 15} 0 L${r + 2} 7 Z`} transform={`rotate(${aim + rot})`} />}
+      <circle className="disc" r={r} />
+      {img ? <image href={img} x={-r * 0.68} y={-r * 0.68} width={r * 1.36} height={r * 1.36} /> : <circle className="dot" r={r / 3} />}
+      {n !== undefined && <g className="num" transform={`translate(${-r * 0.8} ${-r * 0.8})`}><circle r="9" /><text dy="4">{n}</text></g>}
+      {tag && <text className="tag" y={r + 18}>{tag}</text>}
+    </At>
+  );
+}
+
+/** One line in a list that opens to show the rest. Only one is open at a time. */
+export function Row({ open, onToggle, lead, title, note, rate, children }: { open: boolean; onToggle: () => void; lead?: ReactNode; title: string; note?: string; rate: Rate; children: ReactNode }) {
+  return (
+    <li className={open ? "item open" : "item"}>
+      <button aria-expanded={open} onClick={onToggle}>
+        {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}</strong>
+      </button>
+      {open && <div className="inside">{children}</div>}
+    </li>
+  );
+}
+
+export function More({ name, children }: { name: string; children: ReactNode }) {
+  return <details className="fold"><summary>{name}</summary><div>{children}</div></details>;
+}
+
+export function Status({ loading, error, empty }: { loading: boolean; error?: string; empty?: ReactNode }) {
   if (error) return <p className="status bad" role="alert">{error}. Check that the server is running, then change a filter to retry.</p>;
   if (loading) return <p className="status">Counting rounds…</p>;
-  return empty ? <p className="status">{empty}</p> : null;
+  return empty ? <div className="status">{empty}</div> : null;
 }

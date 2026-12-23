@@ -75,3 +75,19 @@ def test_small_samples_never_look_strong():
     assert engine.strength(5, 5) == "thin"
     assert engine.strength(30, 40) == "strong"
     assert engine.wilson(0, 0) == 0
+
+
+def test_abilities_during_a_long_pause_count_as_setup():
+    assert engine.window(-2103.6) == "Setup"
+    assert engine.window(12000) == "40s+"
+
+
+def test_team_names_and_missing_logos(store):
+    store.by_team["T"][-1]["teams"]["T"][0] = "Tee (2)"
+    assert store.name("T") == "Tee"
+    assert store.logos.get("T") is None
+
+
+def test_report_can_be_limited_to_one_map(store):
+    assert engine.report(store, "T", Filters(map="test"))["games"] == 2
+    assert engine.report(store, "T", Filters(map="other"))["games"] == 0

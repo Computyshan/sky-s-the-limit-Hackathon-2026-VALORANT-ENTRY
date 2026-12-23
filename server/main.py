@@ -36,7 +36,7 @@ def filters(team, needs_map=False, **kw):
 @app.get("/api/meta")
 def meta():
     s = store()
-    teams = [{"id": t, "name": s.name(t), "maps": len(g), "last": g[-1]["date"][:10], "circuit": g[-1]["event"].split(" - ")[0]} for t, g in s.by_team.items()]
+    teams = [{"id": t, "name": s.name(t), "maps": len(g), "last": g[-1]["date"][:10], "circuit": g[-1]["event"].split(" - ")[0], "logo": s.logos.get(t)} for t, g in s.by_team.items()]
     return {"teams": sorted(teams, key=lambda t: t["name"].lower()), "maps": {k: {**m, "zones": [{"name": z["name"], "uv": s.uv(k, z["x"], z["y"])} for z in m["zones"]]} for k, m in s.riot["maps"].items()},
             "agents": s.riot["agents"], "classes": CLASS_NAMES, "totals": {"maps": len(s.index), "rounds": sum(g["rounds"] for g in s.index)}}
 
@@ -47,8 +47,8 @@ def options(team: str, map: str = "", event: str = "", patch: str = "", since: s
 
 
 @app.get("/api/report")
-def report(team: str, event: str = "", patch: str = "", since: str = "", until: str = ""):
-    return engine.report(store(), team, filters(team, event=event, patch=patch, since=since, until=until))
+def report(team: str, map: str = "", event: str = "", patch: str = "", since: str = "", until: str = ""):
+    return engine.report(store(), team, filters(team, map=map, event=event, patch=patch, since=since, until=until))
 
 
 @app.get("/api/utility")

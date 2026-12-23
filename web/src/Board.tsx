@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Meta } from "./api";
-import { MapView, Segments, SIDES } from "./ui";
+import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
+import { More, Segments, SIDES } from "./ui";
 
 type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text";
 type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
@@ -30,8 +31,10 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
   const [message, say] = useState("");
   const [past, setPast] = useState<Plan[]>([]);
   const [temp, setTemp] = useState<Item | null>(null);
-  const svg = useRef<SVGSVGElement>(null);
+  const stage = useRef<StageHandle>(null);
+  const whole = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; du: number; dv: number; before: Plan; moved: boolean } | null>(null);
+  const undoTo = useRef<{ plan: Plan; past: Plan[] } | null>(null);
   const plan = plans.find((p) => p.id === open) ?? plans[0];
   const step = plan.steps[Math.min(at, plan.steps.length - 1)];
   const item = step.items.find((i) => i.id === picked);
@@ -68,7 +71,7 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!svg.current?.checkVisibility() || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (!whole.current?.checkVisibility() || (e.target as HTMLElement).closest("input, textarea, select")) return;
       if ((e.key === "Delete" || e.key === "Backspace") && picked) { e.preventDefault(); remove(); }
       if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
       if (e.key === "Escape") { pick(undefined); setTool("move"); }
@@ -77,39 +80,45 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
     return () => removeEventListener("keydown", key);
   });
 
-  const point = (e: React.PointerEvent) => {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
-    const c = (n: number) => Math.max(0, Math.min(1, n / 1000));
-    return [c(p.x), c(p.y)] as const;
-  };
-  const down = (e: React.PointerEvent) => {
-    if (e.button) return;
-    const [u, v] = point(e);
-    if (tool === "move") {
-      const id = (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? undefined;
-      pick(id);
-      const hit = step.items.find((i) => i.id === id);
-      if (hit) { drag.current = { id: hit.id, du: u - hit.u, dv: v - hit.v, before: plan, moved: false }; svg.current!.setPointerCapture(e.pointerId); }
-    } else if (tool === "stamp") add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v });
-    else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); }
-    else { setTemp({ id: "temp", type: tool, who, u, v, u2: u, v2: v }); svg.current!.setPointerCapture(e.pointerId); }
-  };
-  const move = (e: React.PointerEvent) => {
-    const [u, v] = point(e);
-    if (temp) setTemp({ ...temp, u2: u, v2: v });
-    const d = drag.current;
-    if (!d) return;
-    setItems(step.items.map((i) => {
-      if (i.id !== d.id) return i;
-      const nu = u - d.du, nv = v - d.dv;
-      return { ...i, u: nu, v: nv, ...(i.u2 !== undefined && { u2: i.u2 + nu - i.u, v2: i.v2! + nv - i.v }) };
-    }), d.moved ? null : d.before);
-    d.moved = true;
-  };
-  const up = () => {
-    drag.current = null;
-    if (temp && Math.hypot(temp.u2! - temp.u, temp.v2! - temp.v) > 0.012) { const { id: _, who: __, ...rest } = temp; add(rest); }
-    setTemp(null);
+  // Returning false hands the drag to the map, which moves it.
+  const edit: Edit = {
+    down: (u, v, e) => {
+      undoTo.current = { plan, past };
+      if (tool === "move") {
+        const id = (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? undefined;
+        pick(id);
+        const hit = step.items.find((i) => i.id === id);
+        if (hit) drag.current = { id: hit.id, du: u - hit.u, dv: v - hit.v, before: plan, moved: false };
+        return !!hit;
+      }
+      if (tool === "stamp") add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v });
+      else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); }
+      else setTemp({ id: "temp", type: tool, who, u, v, u2: u, v2: v });
+      return true;
+    },
+    move: (u, v) => {
+      if (temp) setTemp({ ...temp, u2: u, v2: v });
+      const d = drag.current;
+      if (!d) return;
+      setItems(step.items.map((i) => {
+        if (i.id !== d.id) return i;
+        const nu = u - d.du, nv = v - d.dv;
+        return { ...i, u: nu, v: nv, ...(i.u2 !== undefined && { u2: i.u2 + nu - i.u, v2: i.v2! + nv - i.v }) };
+      }), d.moved ? null : d.before);
+      d.moved = true;
+    },
+    up: () => {
+      drag.current = null;
+      if (temp && Math.hypot(temp.u2! - temp.u, temp.v2! - temp.v) > 0.012) { const { id: _, who: __, ...rest } = temp; add(rest); }
+      setTemp(null);
+    },
+    // A second finger means the coach is zooming, so take back whatever the first one just did.
+    cancel: () => {
+      drag.current = null;
+      setTemp(null);
+      const back = undoTo.current;
+      if (back) { setPlans((all) => all.map((p) => (p.id === back.plan.id ? back.plan : p))); setPast(back.past); }
+    },
   };
 
   const file = (blob: Blob, ext: string) => {
@@ -120,7 +129,13 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   const exportImage = async () => {
-    try { file(await picture(svg.current!, `${plan.name}: ${step.name}`, step.note), `-${step.name.replace(/\W+/g, "-")}.png`); say("Image saved."); } catch { say("The image couldn't be made. Try again, or export the plan as a file."); }
+    try {
+      const back = stage.current!.showAll();
+      const image = picture(stage.current!.svg, `${plan.name}: ${step.name}`, step.note);   // copies the map before its first await
+      back();
+      file(await image, `-${step.name.replace(/\W+/g, "-")}.png`);
+      say("Image saved.");
+    } catch { say("The image couldn't be made. Try again, or export the plan as a file."); }
   };
   const importPlan = async (f?: File) => {
     if (!f) return;
@@ -135,39 +150,26 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
   const tools: [Tool, string][] = [["move", "Select"], ["stamp", "Place icon"], ["arrow", "Arrow"], ["line", "Line"], ["zone", "Zone"], ["text", "Text"]];
   const a = meta.agents[agent];
   return (
-    <div className="board">
-      <aside>
-        <h2>Plans</h2>
-        <ul className="list plans">{plans.map((p) => <li key={p.id}><button aria-pressed={p === plan} onClick={() => go(p)}><span><b>{p.name}</b><small>{meta.maps[p.map].name}, {SIDES[p.side]?.toLowerCase()}</small></span></button></li>)}</ul>
-        <div className="actions">
-          <button onClick={() => { const p = blank(plan.map); setPlans([p, ...plans]); go(p); }}>New</button>
-          <button onClick={() => { const p = { ...structuredClone(plan), id: uid(), name: `${plan.name} copy` }; setPlans([p, ...plans]); go(p); }}>Duplicate</button>
-          <button onClick={() => { if (confirm(`Delete "${plan.name}"? This can't be undone.`)) { const rest = plans.filter((p) => p !== plan); const next = rest.length ? rest : [blank(startMap)]; setPlans(next); go(next[0]); setPast([]); } }}>Delete</button>
-        </div>
-        <label className="filebtn">Open plan file<input type="file" accept=".json,application/json" onChange={(e) => { importPlan(e.target.files?.[0]); e.target.value = ""; }} /></label>
-        <p className="note">Plans are kept in this browser only. Export a file to share or back up.</p>
-      </aside>
-      <section>
-        <div className="toolbar">
+    <div className="work board" ref={whole}>
+      <div className="canvas">
+        <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : "crosshair"} full={whole} handle={stage} toolbar={<>
           <Segments label="Tool" value={tool} onChange={(t) => setTool(t as Tool)} items={tools} />
-          <Segments label="Color" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us"], ["opp", "Opponent"]]} />
+          <Segments label="Drawing for" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us"], ["opp", "Opponent"]]} />
           <button onClick={undo} disabled={!past.length}>Undo</button>
-        </div>
-        <MapView map={meta.maps[plan.map]} ref={svg} className={`map edit ${tool}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        </>}>
           {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => Number(y.type === "zone") - Number(x.type === "zone")).map((i) => <Shape key={i.id} i={i} on={i.id === picked} />)}
-        </MapView>
+        </MapStage>
         <div className="steps" role="group" aria-label="Steps">
-          {plan.steps.map((s, i) => <button key={i} aria-pressed={i === at} onClick={() => { setAt(i); pick(undefined); }}>{i + 1}. {s.name} <small>{s.items.length || ""}</small></button>)}
-          <button onClick={() => { write({ ...plan, steps: [...plan.steps, { name: `Step ${plan.steps.length + 1}`, note: "", items: step.items.map((i) => ({ ...i, id: uid() })) }] }); setAt(plan.steps.length); pick(undefined); }}>Copy to new step</button>
+          {plan.steps.map((s, i) => <button key={i} aria-pressed={i === at} onClick={() => { setAt(i); pick(undefined); }}>{i + 1}. {s.name}</button>)}
+          <button onClick={() => { write({ ...plan, steps: [...plan.steps, { name: `Step ${plan.steps.length + 1}`, note: "", items: step.items.map((i) => ({ ...i, id: uid() })) }] }); setAt(plan.steps.length); pick(undefined); }}>Add step</button>
         </div>
-      </section>
-      <aside>
-        <label className="field"><span>Plan name</span><input value={plan.name} maxLength={80} onChange={(e) => write({ ...plan, name: e.target.value }, null)} /></label>
-        <div className="row">
-          <label className="field"><span>Map</span><select value={plan.map} onChange={(e) => write({ ...plan, map: e.target.value })}>{Object.entries(meta.maps).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
-          <label className="field"><span>We play</span><select value={plan.side} onChange={(e) => write({ ...plan, side: e.target.value })}>{Object.entries(SIDES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+      </div>
+      <aside className="panel">
+        <div className="planpick">
+          <label className="field"><span>Plan</span><select value={plan.id} onChange={(e) => go(plans.find((p) => p.id === e.target.value)!)}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({meta.maps[p.map].name}, {SIDES[p.side]?.toLowerCase()})</option>)}</select></label>
+          <button onClick={() => { const p = blank(plan.map); setPlans([p, ...plans]); go(p); }}>New plan</button>
         </div>
-        <h3>Icons</h3>
+        <h3>Place on the map</h3>
         <label className="field"><span>Agent</span><select value={agent} onChange={(e) => { setAgent(e.target.value); setStamp({ img: meta.agents[e.target.value].img }); setTool("stamp"); }}>
           {Object.entries(meta.agents).sort(([, x], [, y]) => x.name.localeCompare(y.name)).map(([id, x]) => <option key={id} value={id}>{x.name}</option>)}</select></label>
         <div className="palette">
@@ -182,9 +184,23 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
           <div className="actions"><button onClick={() => change({ who: item.who === "us" ? "opp" : "us" })}>Make it {item.who === "us" ? "opponent" : "ours"}</button><button onClick={remove}>Remove</button></div>
         </div>}
         <h3>{step.name}</h3>
-        <label className="field"><span>Step name</span><input value={step.name} maxLength={40} onChange={(e) => write(withStep(plan, { name: e.target.value }), null)} /></label>
-        <label className="field"><span>Notes for this step</span><textarea rows={7} value={step.note} placeholder={`What does ${opponent} do here, and what is our answer?`} onChange={(e) => write(withStep(plan, { note: e.target.value }), null)} /></label>
-        <div className="actions"><button className="primary" onClick={exportImage}>Export image</button><button onClick={() => { file(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" }), ".json"); say("Plan file saved."); }}>Export file</button></div>
+        <label className="field"><span>Notes for this step</span><textarea rows={6} value={step.note} placeholder={`What does ${opponent} do here, and what is our answer?`} onChange={(e) => write(withStep(plan, { note: e.target.value }), null)} /></label>
+        <div className="actions"><button className="primary" onClick={exportImage}>Save as image</button></div>
+        <More name="Plan settings">
+          <label className="field"><span>Plan name</span><input value={plan.name} maxLength={80} onChange={(e) => write({ ...plan, name: e.target.value }, null)} /></label>
+          <label className="field"><span>Name of this step</span><input value={step.name} maxLength={40} onChange={(e) => write(withStep(plan, { name: e.target.value }), null)} /></label>
+          <div className="row">
+            <label className="field"><span>Map</span><select value={plan.map} onChange={(e) => write({ ...plan, map: e.target.value })}>{Object.entries(meta.maps).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
+            <label className="field"><span>We play</span><select value={plan.side} onChange={(e) => write({ ...plan, side: e.target.value })}>{Object.entries(SIDES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+          </div>
+          <div className="actions">
+            <button onClick={() => { const p = { ...structuredClone(plan), id: uid(), name: `${plan.name} copy` }; setPlans([p, ...plans]); go(p); }}>Duplicate plan</button>
+            <button onClick={() => { file(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" }), ".json"); say("Plan file saved."); }}>Save as file</button>
+            <label className="filebtn">Open plan file<input type="file" accept=".json,application/json" onChange={(e) => { importPlan(e.target.files?.[0]); e.target.value = ""; }} /></label>
+            <button onClick={() => { if (confirm(`Delete "${plan.name}"? This can't be undone.`)) { const rest = plans.filter((p) => p !== plan); const next = rest.length ? rest : [blank(startMap)]; setPlans(next); go(next[0]); setPast([]); } }}>Delete plan</button>
+          </div>
+          <p className="note">Plans are kept in this browser only. Save a file to share one or back it up.</p>
+        </More>
         <p className="note" role="status">{message}</p>
       </aside>
     </div>
@@ -193,34 +209,40 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
 
 const COLOR = { us: "#4cc3f7", opp: "#ff6b66" };
 function Shape({ i, on }: { i: Item; on: boolean }) {
+  const { zoom, rot, px } = useLens();
+  // Lines keep the same thickness on screen at any zoom. Arrows and zones still cover the same ground.
+  const k = px * zoom ** -0.8;
   const c = COLOR[i.who], x = i.u * 1000, y = i.v * 1000, x2 = (i.u2 ?? 0) * 1000, y2 = (i.v2 ?? 0) * 1000;
-  const label = i.type !== "text" && i.text && <text x={i.type === "zone" ? (x + x2) / 2 : x} y={i.type === "zone" ? Math.min(y, y2) - 10 : y + 44} fill="#fff" fontSize="22" textAnchor="middle" stroke="#0b1015" strokeWidth="5" paintOrder="stroke">{i.text}</text>;
-  const glow = on ? { stroke: "#fff", strokeWidth: 3, strokeDasharray: "8 6", fill: "none" } : null;
-  if (i.type === "zone") return <g data-id={i.id}><rect x={Math.min(x, x2)} y={Math.min(y, y2)} width={Math.abs(x2 - x)} height={Math.abs(y2 - y)} rx="10" fill={c} fillOpacity="0.22" stroke={on ? "#fff" : c} strokeWidth="3" />{label}</g>;
+  const label = (u: number, v: number, dy: number) => i.text && <At u={u} v={v}><text className="ink" dy={dy}>{i.text}</text></At>;
+  if (i.type === "zone") return <g data-id={i.id}><rect x={Math.min(x, x2)} y={Math.min(y, y2)} width={Math.abs(x2 - x)} height={Math.abs(y2 - y)} rx="10" fill={c} fillOpacity="0.22" stroke={on ? "#fff" : c} strokeWidth={2.5 * k} />{label((i.u + i.u2!) / 2, (i.v + i.v2!) / 2, 5)}</g>;
   if (i.type === "arrow" || i.type === "line") {
-    const t = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI;
-    return <g data-id={i.id}><line x1={x} y1={y} x2={x2} y2={y2} stroke="transparent" strokeWidth="26" /><line x1={x} y1={y} x2={x2} y2={y2} stroke={on ? "#fff" : c} strokeWidth="6" strokeLinecap="round" />{i.type === "arrow" && <path d="M8 0 L-20 -14 L-20 14 Z" fill={on ? "#fff" : c} transform={`translate(${x2} ${y2}) rotate(${t})`} />}{label}</g>;
+    const t = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI, ink = on ? "#fff" : c;
+    return <g data-id={i.id}><line x1={x} y1={y} x2={x2} y2={y2} stroke="transparent" strokeWidth={20 * k} /><line x1={x} y1={y} x2={x2} y2={y2} stroke={ink} strokeWidth={4 * k} strokeLinecap="round" />{i.type === "arrow" && <path d="M6 0 L-14 -10 L-14 10 Z" fill={ink} transform={`translate(${x2} ${y2}) rotate(${t}) scale(${k})`} />}{label(i.u, i.v, 24)}</g>;
   }
-  if (i.type === "text") return <text data-id={i.id} x={x} y={y} fill={c} fontSize="28" fontWeight="600" textAnchor="middle" stroke={on ? "#fff" : "#0b1015"} strokeWidth={on ? 2 : 6} paintOrder="stroke">{i.text || "Note"}</text>;
+  if (i.type === "text") return <At data-id={i.id} u={i.u} v={i.v}><text className="ink big" style={{ fill: c }}>{i.text || "Note"}</text>{on && <rect x="-40" y="-20" width="80" height="28" rx="5" fill="none" stroke="#fff" strokeDasharray="5 4" />}</At>;
   return (
-    <g data-id={i.id}><g transform={`translate(${x} ${y})`}>
-      {i.aim !== undefined && <path d="M24 -9 L44 0 L24 9 Z" fill={c} transform={`rotate(${i.aim})`} />}
-      <circle r="22" fill="#10171e" stroke={c} strokeWidth="4" />
-      {i.img ? <image href={i.img} x="-15" y="-15" width="30" height="30" /> : <path d="M-8 -8 L8 8 M8 -8 L-8 8" stroke={c} strokeWidth="5" strokeLinecap="round" />}
-      {glow && <circle r="30" {...glow} />}
-    </g>{label}</g>
+    <At data-id={i.id} u={i.u} v={i.v}>
+      {i.aim !== undefined && <path d="M19 -7 L33 0 L19 7 Z" fill={c} transform={`rotate(${i.aim + rot})`} />}
+      <circle r="17" fill="#10171e" stroke={c} strokeWidth="3" />
+      {i.img ? <image href={i.img} x="-12" y="-12" width="24" height="24" /> : <path d="M-6 -6 L6 6 M6 -6 L-6 6" stroke={c} strokeWidth="4" strokeLinecap="round" />}
+      {on && <circle r="23" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="6 5" />}
+      {i.text && <text className="ink" dy="34">{i.text}</text>}
+    </At>
   );
 }
 
-/** Draw the current step and its notes to a PNG. Images are inlined because a serialized SVG can't load files. */
-async function picture(source: SVGSVGElement, title: string, note: string): Promise<Blob> {
-  const copy = source.cloneNode(true) as SVGSVGElement;
+/** Draw the whole map, turned the way it is on screen, plus the step's notes to a PNG. Images are inlined because a serialized SVG can't load files. */
+async function picture(svg: SVGSVGElement, title: string, note: string): Promise<Blob> {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
   await Promise.all([...copy.querySelectorAll("image")].map(async (el) => {
     const blob = await (await fetch(el.getAttribute("href")!)).blob();
     const data = await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.readAsDataURL(blob); });
     el.setAttribute("href", data);
   }));
-  copy.querySelectorAll(".callout").forEach((t) => t.setAttribute("style", "fill:#aebbc7;font:15px sans-serif;text-anchor:middle"));
+  copy.removeAttribute("class"); copy.removeAttribute("style");
+  copy.querySelectorAll(".ground").forEach((g) => g.setAttribute("opacity", "0.62"));
+  copy.querySelectorAll(".callout text").forEach((t) => t.setAttribute("style", "fill:#aebbc7;font:12px sans-serif;text-anchor:middle"));
+  copy.querySelectorAll<SVGTextElement>(".ink").forEach((t) => { t.setAttribute("style", `fill:${t.style.fill || "#fff"};font:600 ${t.classList.contains("big") ? 20 : 14}px sans-serif;text-anchor:middle;stroke:#0b1015;stroke-width:4;paint-order:stroke`); });
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   copy.setAttribute("width", "1200"); copy.setAttribute("height", "1200");
   copy.style.fontFamily = "sans-serif";

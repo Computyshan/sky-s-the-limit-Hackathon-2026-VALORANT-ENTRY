@@ -5,7 +5,8 @@ from collections import Counter, defaultdict
 from .abilities import CLASS_NAMES, CLEARS, VERSUS_OP, class_of
 from .store import Store
 
-WINDOWS = [("Setup", -999, 0), ("0-20s", 0, 20), ("20-40s", 20, 40), ("40s+", 40, 9999)]
+# Open-ended, because a technical pause can put a buy phase more than 1000 seconds before the round.
+WINDOWS = [("Setup", -math.inf, 0), ("0-20s", 0, 20), ("20-40s", 20, 40), ("40s+", 40, math.inf)]
 SPOT = 4         # metres: casts closer than this count as the same spot
 FORWARD = 0.25   # a defender is "forward" where at least this share of early-round presence is attackers
 PISTOLS = (1, 13)

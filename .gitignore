@@ -13,4 +13,6 @@ __pycache__/
 .venv/
 dist/
 web/public/riot/
+# Team logos belong to the teams
+web/public/logos/
 .pytest_cache/
