@@ -16,6 +16,7 @@ export default function Summary({ meta, team, us, route, go, pickTeam }: { meta:
   const old = data?.maps.filter((m) => !m.current) ?? [];
   const toggle = (map: string) => go({ maps: (picked.includes(map) ? picked.filter((m) => m !== map) : [...picked, map]).join() });
   const lineup = data?.lasting.lineup;
+  const unsure = shown.some((m) => [...m.defender, ...m.attacker].some((c) => c.spot?.exact === false));
   const names = (maps: SummaryMap[]) => maps.map((m) => meta.maps[m.map].name).join(", ");
   return (
     <main className={`summary ${self ? "self" : ""}`}>
@@ -36,6 +37,7 @@ export default function Summary({ meta, team, us, route, go, pickTeam }: { meta:
         <ul className={`sheet ${shown.length > ROOMY ? "dense" : ""} ${loading ? "busy" : ""}`}>{shown.map((m) => <MapRow key={m.map} meta={meta} m={m} self={self} many={shown.length <= FEW} open={(c) => go({ map: m.map, side: c.side, tab: "insights", habit: c.id }, true)} />)}</ul>
         <div className="legend">
           {LEVELS.map((l) => data.lasting[l] && <p key={l}><Lasts level={l} /> <small>{Math.round(data.lasting[l]!.lasted * 100)}% of habits this clear were still there in later matches.</small></p>)}
+          {unsure && <p><small><b>Numbers on the maps show where the player stood.</b> That isn't the actual location of smokes and other utility that is thrown, sent out or placed from a map.</small></p>}
           {lineup && <p><small>Teams brought the same five agents as last time on a map {Math.round(lineup.same * 100)}% of the time.</small></p>}
           {!picked.length && !!old.length && <p><small>Left out: {names(old)}. No team in our data played {old.length > 1 ? "them" : "it"} in the month before {self ? "our" : "their"} last match.</small></p>}
         </div>

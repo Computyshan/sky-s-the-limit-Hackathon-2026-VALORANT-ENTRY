@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { type Card, type Habits, type Strength, type Team, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
-import { AddToPlan, Lasts, More, pct, Pin, Row, SIDES, SmokeNote, Status } from "./ui";
+import { AddToPlan, Lasts, More, NotExact, pct, Pin, Row, SIDES, Status } from "./ui";
 
 const FIRST = 5;
 
@@ -22,22 +22,24 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
   const open = (id: string) => go({ habit: id });
   const picked = habit === "none" ? -1 : Math.max(0, cards.findIndex((c) => c.id === habit));
   const card = cards[picked] as Card | undefined;
+  const loose = (c: Card) => (c.spot ?? c.pins[0])?.exact === false;
+  const tag = (c: Card, text: string) => (c.spot && loose(c) ? `Cast from ${text}` : text);
   const raised = cards.find((c) => c.id === lit);
-  const pin = (key: string, c: Card, props: object) => <Pin key={key} u={at(c)[0]} v={at(c)[1]} img={c.spot?.img ?? c.pins[0]?.img} aim={c.spot?.aim} n={cards.indexOf(c) + 1} {...props} />;
+  const pin = (key: string, c: Card, props: object) => <Pin key={key} u={at(c)[0]} v={at(c)[1]} img={c.spot?.img ?? c.pins[0]?.img} aim={c.spot?.aim} loose={loose(c)} n={cards.indexOf(c) + 1} {...props} />;
   const side = SIDES[route.side].toLowerCase();
   const step = (by: number) => open(cards[(picked + by + cards.length) % cards.length].id);
   const narrowed = route.since || route.until || route.event || route.patch || route.comp;
   return (
     <div className="work">
-      <MapStage map={meta.maps[route.map]} avoid={avoid} tagged={[card?.zone, raised?.zone]} focus={data && (card ? at(card) : null)} toolbar={cards.some((c) => c.spot?.cls === "smoke") && <SmokeNote />} caption={card && <>
+      <MapStage map={meta.maps[route.map]} avoid={avoid} tagged={[card?.zone, raised?.zone]} focus={data && (card ? at(card) : null)} toolbar={<NotExact of={[...cards.flatMap((c) => c.spot ?? c.pins[0] ?? []), ...(card?.pins.slice(1) ?? [])]} />} caption={card && <>
         <button onClick={() => step(-1)} aria-label="Previous habit">←</button>
         <p><b>{picked + 1}. {card.title}</b><br />{pct(card.rate)} of rounds, other teams {card.others}%. {card.answer}</p>
         <button onClick={() => step(1)} aria-label="Next habit">→</button>
       </>}>
-        {card?.pins.slice(1).map((s) => <Pin key={s.name} u={s.u} v={s.v} img={s.img} aim={s.aim} tag={s.name} size={13} />)}
+        {card?.pins.slice(1).map((s) => <Pin key={s.name} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} tag={s.name} size={13} />)}
         {cards.map((c, i) => pin(c.id, c, { dim: !!card && c !== card, label: `${i + 1}. ${c.title}`, onClick: () => open(c.id), onHover: (on: boolean) => light(on ? c.id : undefined) }))}
-        {card && pin("open", card, { hot: true, tag: card.pins[0]?.name ?? card.zone })}
-        {raised && raised !== card && pin("lit", raised, { lit: true, tag: `${raised.zone} ${pct(raised.rate)}` })}
+        {card && pin("open", card, { hot: true, tag: card.pins[0]?.name ?? tag(card, card.zone) })}
+        {raised && raised !== card && pin("lit", raised, { lit: true, tag: tag(raised, `${raised.zone} ${pct(raised.rate)}`) })}
       </MapStage>
       <section className={`panel ${loading ? "busy" : ""}`}>
         <h2>What sets {data?.self ? "us" : "them"} apart on {side}</h2>
@@ -46,6 +48,7 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
           <ol className="items">{cards.map((c, i) => (
             <Row key={c.id} open={i === picked} lit={c.id === lit} onHover={(on) => light(on ? c.id : undefined)} onToggle={() => open(i === picked ? "none" : c.id)} lead={<em>{i + 1}</em>} title={c.title} rate={c.rate} others={c.others} art={c.spot ? meta.agents[c.spot.agent]?.portrait : undefined}>
               <div className="counter"><h3>{data!.self ? "How to be less predictable" : "Suggested answer"}</h3><p>{c.answer}</p></div>
+              {loose(c) && <p className="notexact"><b>Not the actual location.</b> The map shows where the player stood. The match data doesn't record where this ends up.</p>}
               <Lasting level={c.level} test={data!.lasting[c.level]} />
               <More name="Show the numbers">
                 <dl>

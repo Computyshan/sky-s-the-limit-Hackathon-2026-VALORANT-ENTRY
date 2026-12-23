@@ -98,8 +98,8 @@ export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {
 
 /** A marker on the map. `aim` is the way the player faced, so it turns with the map while the icon stays upright.
  * Screens draw the open (`hot`) and pointed-at (`lit`) pin a second time on top, without onClick, so the ones below never change order and keep keyboard focus. */
-export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, size = 15, onClick, onHover, label }: {
-  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; lit?: boolean; dim?: boolean; size?: number; onClick?: () => void; onHover?: (on: boolean) => void; label?: string;
+export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, loose, size = 15, onClick, onHover, label }: {
+  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; lit?: boolean; dim?: boolean; /** Not where the utility is, only where it was used from. */ loose?: boolean; size?: number; onClick?: () => void; onHover?: (on: boolean) => void; label?: string;
 }) {
   const { rot } = useLens();
   const r = hot || lit ? size + 4 : size;
@@ -109,7 +109,7 @@ export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, size = 15, onClick,
     onPointerEnter: () => onHover?.(true), onPointerLeave: () => onHover?.(false), onFocus: () => onHover?.(true), onBlur: () => onHover?.(false),
   };
   return (
-    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${lit ? "lit" : ""} ${dim ? "dim" : ""} ${onClick ? "hit" : ""}`} {...press}>
+    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${lit ? "lit" : ""} ${dim ? "dim" : ""} ${loose ? "loose" : ""} ${onClick ? "hit" : ""}`} {...press}>
       {onClick && <circle className="ring" r={r + 9} />}
       {hot && <circle className="pulse" r={r + 14} />}
       {aim != null && <path className="aim" d={`M${r + 2} -7 L${r + 15} 0 L${r + 2} 7 Z`} transform={`rotate(${aim + rot})`} />}
@@ -196,9 +196,16 @@ export function Toasts() {
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
 }
 
-/** Sits on the map wherever smokes are drawn, so nobody reads the player's position as the smoke's. */
-export function SmokeNote({ heat }: { heat?: boolean }) {
-  return <p className="smokenote" role="note">{heat ? "Smoke heat shows" : "Smoke icons show"} <b>where the player stood</b>, not where the smoke landed.</p>;
+/** Sits on the map wherever the position isn't the utility's own, so nobody reads the player's position as the smoke's. */
+export function NotExact({ of, heat }: { /** What is drawn on the map. */ of: { exact: boolean; cls?: string }[]; heat?: boolean }) {
+  const off = of.filter((s) => !s.exact);
+  if (!off.length) return null;
+  const what = off.every((s) => s.cls === "smoke") ? "smoke" : "utility";
+  return (
+    <p className="notexact" role="note">
+      {heat ? <><b>Not {off.length < of.length ? "always " : ""}the actual {what} location.</b> The heatmap shows where the player stood.</> : <><b>Dashed icon: not the actual {what} location.</b> It shows where the player stood.</>}
+    </p>
+  );
 }
 
 export function AddToPlan({ onClick }: { onClick: () => void }) {

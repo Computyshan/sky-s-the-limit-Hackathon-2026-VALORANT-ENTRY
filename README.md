@@ -39,7 +39,7 @@ While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pyte
 ## How to read the numbers
 
 - **Rounds, not casts.** Using an ability twice in one round counts once. Percentages only count rounds where that agent was played.
-- **Position is where the player stood** when using the ability. The feed doesn't record where utility lands. The map says so wherever smokes are shown, and smokes placed from a map (Brimstone, Clove, Astra) have no direction arrow.
+- **Position is where the player stood** when using the ability. The feed doesn't record where utility lands. Only utility used at the player's feet is an exact location (`EXACT` in `server/abilities.py`). Everything else gets a dashed icon and a warning on the map, and utility aimed on a map, like Brimstone's smokes, has no direction arrow.
 - **Zone** is the nearest official map callout. Key habits and Utility both count whole zones, so the same habit has the same number on both.
 - **Up to the plant.** Utility used after the plant is left out everywhere, except when you pick "After the plant" in the Utility tab.
 - **Dates** count back from the team's latest match, which can be months ago. The dates used are shown next to the period.

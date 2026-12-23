@@ -219,6 +219,21 @@ def test_missing_data_names_the_next_step(store):
     assert "pipeline/extract.py" in missing(folder)
 
 
+def test_only_utility_left_at_the_player_is_an_exact_location(store):
+    for g in ("g1", "g2"):
+        store.game(g)["casts"] += [[1, "p1", a, 5, 10, 10, 0] for a in ("cyber-cage", "spycam", "something-new")]
+    found = {a["ability"]: a for a in engine.utility(store, "T", Filters(map="test"))["abilities"]}
+    # An ability nobody has sorted yet gets the warning too, rather than a wrong promise.
+    assert {k: a["exact"] for k, a in found.items()} == {"trapwire": True, "cyber-cage": False, "spycam": False, "something-new": False}
+    assert all(p["exact"] == a["exact"] for a in found.values() for p in a["places"])
+
+
+def test_answers_do_not_claim_to_know_where_thrown_utility_is(store):
+    answer = lambda side, ability: insights.use_answer(store, "U", "test", side, "cypher", ability, "A Main", [{"round": 1, "t": -5}], None, False)
+    assert "thrown from A Main" in answer("defender", "cyber-cage")
+    assert "coming through A Main" in answer("attacker", "trapwire") and "coming through" not in answer("attacker", "spycam")
+
+
 def test_smokes_placed_from_a_map_have_no_direction(store):
     # The player looks at a map while placing these, so where they faced says nothing about the smoke.
     for g in ("g1", "g2"):
