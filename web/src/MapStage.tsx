@@ -185,7 +185,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
       "+": () => zoomBy(1.5), "=": () => zoomBy(1.5), "-": () => zoomBy(1 / 1.5), "0": reset, "[": () => rotate(-1), "]": () => rotate(1), f: toggleFull,
       ArrowLeft: () => pan(-1, 0), ArrowRight: () => pan(1, 0), ArrowUp: () => pan(0, -1), ArrowDown: () => pan(0, 1),
     };
-    if (e.key === "Escape" && full && !document.fullscreenElement) return setFull(false);
+    if (e.key === "Escape" && full && !document.fullscreenElement) { e.stopPropagation(); return setFull(false); }
     if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
   };
 

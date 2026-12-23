@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
@@ -30,7 +30,23 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
   const heat = open ? one.data?.heat : data?.heat;
   const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
-  const pick = (s: Spot) => go({ pick: s.id });
+  /** Opening one is a step in the browser history, so Back closes it. Changing to another one while it is open isn't. */
+  const pick = (id: string) => go({ pick: id }, open ? false : "open");
+  const panel = useRef<HTMLElement>(null);
+  const close = () => {
+    panel.current?.querySelector<HTMLElement>(".item.open > button")?.focus({ preventScroll: true });
+    go({ pick: "" }, "close");
+  };
+  const shut = useRef(close);
+  shut.current = close;
+  const closable = !!open && show !== "plants";
+  useEffect(() => {
+    if (!closable) return;
+    // In a menu, Escape belongs to the menu.
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest?.("select, input")) shut.current(); };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [closable]);
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
   const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.aim} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
   const raised = pins.find((s) => s.id === lit);
@@ -38,14 +54,14 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
     <div className="work">
       <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
         place={route.place} onPlace={show === "plants" ? undefined : (place) => go({ place: place === route.place ? "" : place, pick: "" })}
-        toolbar={<Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />}
+        toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} />{closable && <button onClick={close} title="Close this ability (Esc)">← All abilities</button>}</>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
-        {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
+        {[...pins].reverse().map((s) => pin(s.id, s, { dim: !!spot && s !== spot, label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: spot.zone })}
         {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? `${raised.zone} ${pct(raised.used)}` : `${raised.name}, ${raised.zone}` })}
       </MapStage>
-      <section className={`panel ${loading ? "busy" : ""}`}>
+      <section ref={panel} className={`panel ${loading ? "busy" : ""}`}>
         {show === "plants" ? <>
           <h2>Where {self ? "we" : "they"} plant</h2>
           <ul className="plain">{data?.plants.sites.map((s) => <li key={s.site}><b>{s.site} site</b><span>{s.k} of {s.n} plants</span><strong>{pct(s)}</strong></li>)}</ul>
@@ -61,11 +77,11 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
           <ol className="items">{list.map((a) => {
             const id = `${a.agent}|${a.ability}`, busiest = a.places[0];
             return (
-              <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => go({ pick: a === open ? "" : id })}
+              <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => (a === open ? close() : pick(id))}
                 lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={who(a)} rate={a.used} art={meta.agents[a.agent]?.portrait}>
                 {!a.places.length ? <p className="note tight">Used in {a.used.k} rounds, never twice from the same place.</p> : <>
                   <ul className="places">{a.places.map((s) => (
-                    <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
+                    <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s.id)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
                   ))}</ul>
                   {spot && a === open && <>
                     <dl>

@@ -14,7 +14,8 @@ export type Route = Scope & { tab: string; maps: string; habit: string } & Focus
 /** What the screens are narrowed to and which row is open. In the address like the rest, so it survives a change of tab and can be shared.
  * `pick` is an open ability in Utility ("agent|ability|place"), and `zone` an open position in Operator. */
 type Focus = { player: string; agent: string; cls: string; phase: string; place: string; pick: string; show: string; weapon: string; time: string; zone: string };
-export type Go = (change: Partial<Route>, step?: boolean) => void;
+/** `true` is a new step. "open" shows something on top of the same screen, and "close" goes back to how it was before that. */
+export type Go = (change: Partial<Route>, step?: boolean | "open" | "close") => void;
 const EMPTY: Route = { team: "", us: "", map: "", side: "", event: "", patch: "", comp: "", since: "", until: "", tab: "", maps: "", habit: "", player: "", agent: "", cls: "", phase: "", place: "", pick: "", show: "", weapon: "", time: "", zone: "" };
 
 export const PERIODS = [["3", "Last 3 months"], ["6", "Last 6 months"], ["12", "Last 12 months"]];
@@ -40,8 +41,14 @@ function Steps({ meta }: { meta: Meta }) {
     return { ...url, map: url.map in meta.maps ? url.map : "" };
   };
   const [route, setRoute] = useState(read);
+  /** The address to write once the browser is back at the entry from before something was opened. */
+  const closing = useRef<string>(undefined);
   useEffect(() => {
-    const back = () => setRoute(read());
+    const back = () => {
+      if (closing.current !== undefined) history.replaceState(history.state, "", closing.current);
+      closing.current = undefined;
+      setRoute(read());
+    };
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, []);
@@ -63,9 +70,13 @@ function Steps({ meta }: { meta: Meta }) {
     const next = { ...latest.current, ...change };
     latest.current = next;
     const { us: _, ...kept } = next;
-    history[step ? "pushState" : "replaceState"](null, "", `#${new URLSearchParams(Object.entries(kept).filter(([, v]) => v))}`);
+    const address = `#${new URLSearchParams(Object.entries(kept).filter(([, v]) => v))}`;
+    // Closing leaves no extra entry behind. A shared link opens without one before it, so there it is only rewritten.
+    if (step === "close" && history.state?.opened) { closing.current = address; history.back(); }
+    else if (step && step !== "close") history.pushState(step === "open" ? { opened: true } : null, "", address);
+    else history.replaceState(history.state, "", address);
     setRoute(next);
-    if (step) scrollTo(0, 0);
+    if (step === true) scrollTo(0, 0);
   };
   /** Same screen, map, side and length of time for another team. The rest belongs to the old one. */
   const swapTeam = (t: Team) => {
