@@ -31,6 +31,7 @@ class Store:
         self.baseline = read("baseline.json") if (data / "baseline.json").exists() else {}
         self.lasting = read("backtest.json") if (data / "backtest.json").exists() else {}
         self.logos = read("logos.json") if (data / "logos.json").exists() else {}
+        self.heights = read("heights.json") if (data / "heights.json").exists() else {}
         self.by_team = {}
         for g in self.index:
             for t in g["teams"]:

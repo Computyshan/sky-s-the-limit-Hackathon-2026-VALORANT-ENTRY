@@ -8,20 +8,22 @@ export type Area = (
   | { kind: "box"; from: number; to: number; wide: number; min?: number }
   /** Four walls in a cross. */
   | { kind: "cross"; r: number }
-  /** Everything in line of sight, up to `r` if there is a limit. What it does to whoever looks at it is `does`. */
-  | { kind: "sight"; r?: number; does: string }
+  /** Everything in line of sight, up to `r` if there is a limit. `does` is what happens to whoever is caught. `up` is how high above the floor it usually is.
+   * Recon shows all the time. Flashes reach too much of the map for that, so they only show while selected. */
+  | { kind: "sight"; r?: number; does: "flashed" | "nearsighted" | "blinded" | "revealed"; up: number }
 ) & { /** Starts at the player. The match data records where the player stood, so only these are right for a habit without moving it. */ self?: boolean };
 
 const circle = (r: number, inner?: number): Area => ({ kind: "circle", r, inner });
 const box = (from: number, to: number, wide: number, min?: number): Area => ({ kind: "box", from, to, wide, min });
 const self = (a: Area): Area => ({ ...a, self: true });
-const FLASH: Area = { kind: "sight", does: "flashed" };
+const FLASH: Area = { kind: "sight", does: "flashed", up: 2 };
+const recon = (r: number, up: number): Area => ({ kind: "sight", r, does: "revealed", up });
 /** Walls and wires, which are too thin to have a width worth measuring. */
 const THIN = 0.5;
 
 const AREAS: Record<string, Area> = {
   curveball: FLASH, flashpoint: FLASH, guidinglight: FLASH, flashdrive: FLASH, blindside: FLASH, flashbulb: FLASH, arcrose: FLASH, fakeout: FLASH,
-  leer: { kind: "sight", does: "nearsighted" }, dizzy: { kind: "sight", r: 45, does: "blinded" },
+  leer: { kind: "sight", does: "nearsighted", up: 2 }, dizzy: { kind: "sight", r: 45, does: "blinded", up: 2 },
   novapulse: circle(4.75), nebula: circle(4.75), gravitywell: circle(4.75), cosmicdivide: box(-150, 150, THIN),
   faultline: self(box(8, 64, 8, 8)), aftershock: box(0, 10, 6), rollingthunder: self(box(8, 40, 18)),
   stimbeacon: circle(6), incendiary: circle(4.5), skysmoke: circle(4.15), orbitalstrike: circle(9),
@@ -29,7 +31,7 @@ const AREAS: Record<string, Area> = {
   ruse: circle(4), meddle: circle(4),
   cybercage: circle(3.72), trapwire: box(0, 15, THIN, 1),
   sonicsensor: box(0, 9, 8), barriermesh: { kind: "cross", r: 10 }, gravnet: circle(6.5), annihilation: self(box(0, 40, 6)),
-  seize: circle(6.58), haunt: circle(30), nightfall: self(box(0, 40, 20)),
+  seize: circle(6.58), haunt: recon(30, 1), nightfall: self(box(0, 40, 20)),
   moshpit: circle(6.2, 5.5), thrash: circle(5),
   hightide: self(box(0, 60, THIN, 2)), stormsurge: circle(6), cove: circle(4.6), reckoning: self(box(8, 42, 21)),
   suspension: circle(7),
@@ -45,8 +47,8 @@ const AREAS: Record<string, Area> = {
   blastpack: circle(5, 2), paintshells: circle(5.5, 2.5), boombot: circle(6, 2), showstopper: circle(7, 4),
   barrierorb: box(-0.75, 0.75, 10.4),
   trailblazer: circle(3.5), regrowth: self(circle(18)),
-  shockbolt: circle(4, 1.5), reconbolt: circle(30), huntersfury: self(box(1.5, 67.5, 3.52)),
-  guidedsalvo: circle(4.5, 2.5), specialdelivery: circle(5.25, 1.25), armageddon: box(0, 32, 12), stealthdrone: circle(16),
+  shockbolt: circle(4, 1.5), reconbolt: recon(30, 2.5), huntersfury: self(box(1.5, 67.5, 3.52)),
+  guidedsalvo: circle(4.5, 2.5), specialdelivery: circle(5.25, 1.25), armageddon: box(0, 32, 12), stealthdrone: recon(16, 2),
   interceptor: self(circle(18)), crosscut: circle(30), chokehold: circle(6.58),
   poisoncloud: circle(4.5), toxicscreen: self(box(0, 60, THIN, 2)), snakebite: circle(4.5), viperspit: circle(9),
   shear: box(0, 12, 1, 1), razorvine: circle(6.25), steelgarden: self(circle(28)),
@@ -57,6 +59,8 @@ const slug = (id: string) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const areaOf = (ability?: string): Area | undefined => { const id = slug(ability ?? ""); return AREAS[id === "nebuladissipate" ? "nebula" : id]; };
 /** Whether turning it changes what it covers. */
 export const turns = (a?: Area) => !!a && a.kind !== "circle" && a.kind !== "sight";
+/** Whether it only shows while it is selected. */
+export const brief = (a: Area) => a.kind === "sight" && a.does !== "revealed";
 /** Used twice a round or more, and without an area to adjust, so the next one is most likely the same again. From the same wiki pages. */
 const REPEATS = new Set(["devour", "dismiss", "gatecrash", "prowler", "shroudedstep", "sloworb"]);
 export const repeats = (ability: string) => REPEATS.has(slug(ability));

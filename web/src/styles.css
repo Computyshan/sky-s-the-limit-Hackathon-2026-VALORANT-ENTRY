@@ -273,6 +273,7 @@ thead th { color: var(--mute); font-weight: 400; font-size: 14px; }
 .agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-bottom: 12px; } .agents button { position: relative; padding: 3px; line-height: 0; } .agents img { width: 100%; height: auto; max-width: 34px; }
 .agents .now { border-color: var(--paper); } .agents .placed::after { content: ""; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--us); border: 1.5px solid var(--ink); } .agents .placed.opp::after { background: var(--opp); }
 .end { cursor: move; }
+.key.relief { margin-top: 14px; white-space: nowrap; } .key.relief i { width: 16px; } .key.relief .drop { height: 3px; margin-left: 8px; background: rgb(255 200 70); }
 /* Messages stay clear of the step buttons. */
 @media (min-width: 821px) { .scout:has(> div:not([hidden]) > .board) ~ .toast { bottom: 124px; } }
 @media (hover: none) { .keysbtn { display: none; } }

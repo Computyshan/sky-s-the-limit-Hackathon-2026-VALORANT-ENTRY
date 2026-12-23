@@ -1,14 +1,14 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Meta } from "./api";
-import { type Area, areaOf, isHabit, repeats, sizeOf, turns } from "./areas";
+import { type Meta, useApi } from "./api";
+import { type Area, areaOf, brief, isHabit, repeats, sizeOf, turns } from "./areas";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
-import { inSight, useWalls } from "./sight";
+import { enough, floorAt, type Heights, relief, scan, useWalls, type Walls } from "./sight";
 import { More, Segments, SIDES, toast } from "./ui";
 
 type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text" | "pen";
 type Point = [number, number];
-type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; /** Where a pen line goes. The first one is also u and v. */ pts?: Point[]; agent?: string; ability?: string; img?: string; aim?: number; /** Metres, for walls that can be shorter. */ len?: number; /** Show the ground it covers. */ area?: boolean; text?: string };
+type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; /** Where a pen line goes. The first one is also u and v. */ pts?: Point[]; agent?: string; ability?: string; img?: string; aim?: number; /** Metres, for walls that can be shorter. */ len?: number; /** Metres above the floor, and whether that is the upper of two storeys. */ up?: number; high?: boolean; /** Show the ground it covers. */ area?: boolean; text?: string };
 type Step = { id: string; name: string; note: string; items: Item[] };
 /** `vs` is the team it was started for, so habits of another team don't end up in it. */
 type Plan = { id: string; name: string; map: string; side: string; vs?: string; updated: number; steps: Step[] };
@@ -68,10 +68,12 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   const item = step.items.find((i) => i.id === picked);
   const metre = Math.abs(meta.maps[plan.map].xm);
   const area = item?.type === "ability" ? areaOf(item.ability) : undefined;
-  // A flash reaches most of the map, so it only shows while it is selected.
-  const flash = area?.kind === "sight" && areas && covers(item!) ? area : undefined;
-  const walls = useWalls(meta.maps[plan.map].img, !!flash);
-  const lit = useMemo(() => (flash && walls ? inSight(walls, item!.u, item!.v, flash.r && flash.r * metre) : undefined), [flash, walls, item?.u, item?.v, metre]);
+  const [relieved, setRelief] = useState(false);
+  const sights = areas ? step.items.filter((i) => { const a = covers(i) && areaOf(i.ability); return a && a.kind === "sight" && (!brief(a) || i.id === picked); }) : [];
+  const walls = useWalls(meta.maps[plan.map].img, sights.length > 0 || relieved || area?.kind === "sight");
+  const { data: heights } = useApi<Heights>("heights", { map: plan.map });
+  const ground = useMemo(() => (relieved && walls && enough(heights) ? relief(walls, heights) : undefined), [relieved, walls, heights]);
+  const spot = area?.kind === "sight" && walls ? floorAt(walls, heights, item!.u, item!.v) : undefined;
 
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch { toast("This browser is out of space, so changes aren't being saved. Export the plan to a file."); } }, [plans]);
 
@@ -218,6 +220,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       else if (e.shiftKey) return;
       else if (k === "r" || k === "f2") act = () => rename(step.id);
       else if (k === "g") act = () => setAreas(!areas);
+      else if (k === "h") act = enough(heights) && (() => setRelief(!relieved));
       else if (k === "x") act = () => setWho(who === "us" ? "opp" : "us");
       else { const t = TOOLS.find(([, , hint]) => hint.toLowerCase() === k); act = t && (() => arm(t[0])); }
       if (act) { e.preventDefault(); e.stopPropagation(); act(); }
@@ -340,7 +343,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   return (
     <div className="work board" ref={whole}>
       <div className="canvas">
-        <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : tool === "erase" ? RUBBER : "crosshair"} full={whole} handle={stage} toolbar={<>
+        <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : tool === "erase" ? RUBBER : "crosshair"} full={whole} handle={stage} under={ground && <image href={ground.src} width="1000" height="1000" />} toolbar={<>
           <Segments label="Tool" value={tool} onChange={(t) => arm(t as Tool)} items={TOOLS} />
           <Segments label="Drawing for" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us", "X"], ["opp", "Opponent", "X"]]} />
           <div className="segments" role="group" aria-label="History">
@@ -348,11 +351,12 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
             <button onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">Redo</button>
           </div>
           <button aria-pressed={areas} onClick={() => setAreas(!areas)} title="Show the ground each ability covers (G)">Areas</button>
-          <button className="keysbtn" onClick={() => help.current!.showModal()} title="Keyboard shortcuts (?)">Shortcuts</button>
+          <button aria-pressed={relieved} disabled={!enough(heights)} onClick={() => setRelief(!relieved)} title={enough(heights) ? "Show how high the ground is (H)" : "There isn't enough match data to know the heights of this map"}>Heights</button>
+          <button className="keysbtn" onClick={() => help.current!.showModal()} title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
         </>}>
-          {lit && <path className="lit" d={lit} fill="#fff6c2" fillOpacity="0.42" stroke="#fff6c2" strokeWidth="1.5" strokeLinejoin="round" pointerEvents="none" />}
+          {walls && sights.map((i) => <Lit key={i.id} i={i} a={areaOf(i.ability) as Sight} walls={walls} heights={heights} metre={metre} />)}
           {areas && step.items.map((i) => covers(i) && areaOf(i.ability)!.kind !== "sight" && <Covered key={i.id} i={i} a={areaOf(i.ability)!} metre={metre} on={i.id === picked} />)}
-          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => layer(x) - layer(y)).map((i) => <Shape key={i.id} i={i} on={i.id === picked} small={areas && covers(i) && areaOf(i.ability)!.kind !== "sight"} />)}
+          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => layer(x) - layer(y)).map((i) => <Shape key={i.id} i={i} on={i.id === picked} small={areas && covers(i) && !brief(areaOf(i.ability)!)} />)}
           {areas && item && covers(item) && turns(area) && <Turner i={item} a={area!} metre={metre} />}
         </MapStage>
         <div className="steps">
@@ -394,6 +398,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
           <label className="field"><span>Plan</span><select value={plan.id} onChange={(e) => go(plans.find((p) => p.id === e.target.value)!)}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({meta.maps[p.map].name}, {SIDES[p.side]?.toLowerCase()})</option>)}</select></label>
           <button onClick={() => { const p = blank(plan.map); setPlans([p, ...plans]); go(p); }}>New plan</button>
         </div>
+        {ground && <div className="key relief"><span>Low</span>{[25, 79, 133, 186, 240].map((t) => <i key={t} style={{ background: `rgb(${t} ${t} ${t})` }} />)}<span>High (+{Math.round(ground.top)} m)</span><i className="drop" /><span>Drop</span></div>}
         <h3>Place on the map</h3>
         <div className="agents" role="group" aria-label="Agent">
           {Object.entries(meta.agents).sort(([, x], [, y]) => x.name.localeCompare(y.name)).map(([id, x]) => (
@@ -413,7 +418,11 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
           {area?.kind === "box" && area.min && <label className="field"><span>Length: {item.len ?? area.to - area.from} m</span><input type="range" min={area.min} max={area.to - area.from} step="0.5" value={item.len ?? area.to - area.from} onChange={(e) => change({ len: +e.target.value }, `length ${item.id}`)} /></label>}
           {item.type === "ability" && (area
             ? <><label className="check"><input type="checkbox" checked={covers(item)} onChange={(e) => { change({ area: e.target.checked }); if (e.target.checked) setAreas(true); }} /> {area.kind === "sight" ? `Show who gets ${area.does}` : "Show the area"} ({sizeOf(area, item.len)})</label>
-              {flash && <p className="note tight">{lit === null ? "Move it onto the floor to see what it reaches." : flash.does === "blinded" ? "Anyone in the bright area is hit, even when turned away." : `Anyone in the bright area who looks at it is ${flash.does}. Boxes and heights aren't counted.`}</p>}
+              {area.kind === "sight" && covers(item) && (spot === null ? <p className="note tight">Move it onto the floor to see what it reaches.</p> : <>
+                {enough(heights) && spot?.high !== undefined && <div className="field"><span>Which storey it is on</span><Segments label="Storey" value={item.high ? "high" : "low"} onChange={(v) => change({ high: v === "high" })} items={[["low", "Lower"], ["high", "Upper"]]} /></div>}
+                {enough(heights) && <label className="field"><span>Height above the floor: {item.up ?? area.up} m</span><input type="range" min="0.5" max="12" step="0.5" value={item.up ?? area.up} onChange={(e) => change({ up: +e.target.value }, `height ${item.id}`)} /></label>}
+                <p className="note tight">{area.does === "revealed" ? "Bright: enemies here are revealed." : area.does === "blinded" ? "Bright: anyone here is hit, even when turned away." : `Bright: anyone here who looks at it is ${area.does}.`} {enough(heights) ? "Dark: in range, but too high or too low to see." : "There isn't enough match data on this map to know its heights, so it counts as flat."}</p>
+              </>)}
               {item.who === "opp" && !covers(item) && !area.self && <p className="note tight">For a habit, the icon is where the player stood. Move it to where this lands before you show the area.</p>}</>
             : <p className="note tight">There is no set area to show for this ability.</p>)}
           <label className="field"><span>Label</span><input ref={labelBox} value={item.text ?? ""} maxLength={60} placeholder="Shown next to it" onChange={(e) => change({ text: e.target.value }, `label ${item.id}`)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
@@ -451,7 +460,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
 /** Each tool with the key that picks it. */
 const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Place icon", "P"], ["arrow", "Arrow", "A"], ["line", "Line", "L"], ["zone", "Zone", "Z"], ["text", "Text", "T"], ["pen", "Pen", "D"], ["erase", "Eraser", "E"]];
 const KEYS: [string, [string, string][]][] = [
-  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["G", "Show or hide ability areas and flashes"], ["Esc", "Back to Select"]]],
+  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["G", "Show or hide ability areas and flashes"], ["H", "Show or hide how high the ground is"], ["Esc", "Back to Select"]]],
   ["Steps", [["1 to 9", "Open a step"], [", or .", "Previous or next step"], ["N", "Add step"], ["Shift+N", "Add empty step"], ["R", "Rename step"], ["< or >", "Move step earlier or later"], ["Shift+Delete", "Remove step"]]],
   ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"], ["Right-click", "Remove any item"]]],
   ["Plan", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo"], ["?", "Show this list"]]],
@@ -484,6 +493,19 @@ function Covered({ i, a, metre, on }: { i: Item; a: Area; metre: number; on: boo
       {a.kind === "cross" && <path d={`M${-end} 0 H${end} M0 ${-end} V${end}`} {...look} strokeWidth={4 * k} />}
     </g>
   );
+}
+type Sight = Extract<Area, { kind: "sight" }>;
+/** Who a recon or a flash would catch from where it is. */
+function Lit({ i, a, walls, heights, metre }: { i: Item; a: Sight; walls: Walls; heights?: Heights; metre: number }) {
+  const { zoom, px } = useLens();
+  const src = useMemo(() => {
+    const spot = floorAt(walls, heights, i.u, i.v);
+    if (!spot) return;
+    const z = (i.high && spot.high !== undefined ? spot.high : spot.low) + (i.up ?? a.up);
+    return scan(walls, heights, spot, z, a.r ?? 400, metre, brief(a) ? [255, 246, 194] : i.who === "us" ? [60, 192, 255] : [255, 72, 83]);
+  }, [i.u, i.v, i.up, i.high, i.who, a, walls, heights, metre]);
+  const k = px * zoom ** -0.8;
+  return <g pointerEvents="none">{src && <image className="lit" href={src} width="1000" height="1000" />}{a.r && <circle cx={i.u * 1000} cy={i.v * 1000} r={a.r * metre * 1000} fill="none" stroke={COLOR[i.who]} strokeWidth={1.5 * k} strokeDasharray={`${7 * k} ${6 * k}`} />}</g>;
 }
 /** The dot that turns the selected ability, and sets the length if it has one. */
 function Turner({ i, a, metre }: { i: Item; a: Area; metre: number }) {

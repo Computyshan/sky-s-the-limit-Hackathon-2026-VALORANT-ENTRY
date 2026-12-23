@@ -9,7 +9,7 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
    - **Utility:** each ability and the places it is used from, as spots or a heatmap, with placeable utility first. Click a place name on the map to see only what they use there
    - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
    - **Stats:** results, agents and players, next to our own numbers
-   - **Plan board:** draw a plan step by step, add, rename, move or remove steps, see the ground each ability covers at true size, add notes, and save it as an image or file. Press `?` for the keyboard shortcuts
+   - **Plan board:** draw a plan step by step, add, rename, move or remove steps, see the ground each ability covers at true size and what a recon or flash can see from its height, add notes, and save it as an image or file. Press `?` for the keyboard shortcuts
 
 **Finding your way:** the team and map in the header are menus, so you can switch either one and stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
 
@@ -26,6 +26,7 @@ uv sync
 uv run python pipeline/assets.py     # map, agent and ability images, map colors and calibration
 uv run python pipeline/logos.py      # team logos, about 5 minutes. Optional
 uv run python pipeline/extract.py    # about 7 minutes on 12 cores, 90 MB
+uv run python pipeline/heights.py    # how high the floor is, for the plan board. About 2 minutes. Optional
 uv run python pipeline/baseline.py   # what is normal for all teams
 uv run python pipeline/backtest.py   # do habits last into later matches?
 cd web && npm install && npm run build && cd ..
@@ -40,6 +41,7 @@ While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pyte
 
 - **Rounds, not casts.** Using an ability twice in one round counts once. Percentages only count rounds where that agent was played.
 - **Position is where the player stood** when using the ability. The feed doesn't record where thrown utility lands.
+- **Heights** on the plan board come from how high casters stood, pooled over every match in half metre cells (`pipeline/heights.py`). 79% to 96% of the floor was measured and the rest filled in from around it, except on Summit, which has too few matches and counts as flat. Recon and flashes use them for line of sight. Walls count as endlessly high, and a box only counts if players stood on it.
 - **Zone** is the nearest official map callout. Key habits and Utility both count whole zones, so the same habit has the same number on both.
 - **Up to the plant.** Utility used after the plant is left out everywhere, except when you pick "After the plant" in the Utility tab.
 - **Dates** count back from the team's latest match, which can be months ago. The dates used are shown next to the period.
