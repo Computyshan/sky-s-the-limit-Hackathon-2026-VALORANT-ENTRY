@@ -28,9 +28,9 @@ export function At({ u, v, children, ...g }: { u: number; v: number; children: R
   return <g {...g}><g className="at" data-at={`${u * 1000},${v * 1000}`} style={{ transform: `translate(${u * 1000}px, ${v * 1000}px) rotate(${-rot}deg) scale(${px * zoom ** -0.8})` }}>{children}</g></g>;
 }
 
-export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void };
-/** `showAll` zooms out to the whole map, without turning it, and returns a way back. */
-export type StageHandle = { svg: SVGSVGElement; showAll: () => () => void };
+export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void; /** A right click that didn't turn the map. */ right: (on: Element) => void };
+/** `look` gives how far the map is turned now, in degrees, and how much of the map one screen pixel covers. `showAll` zooms out to the whole map, without turning it, and returns a way back. */
+export type StageHandle = { svg: SVGSVGElement; look: () => { rot: number; unit: number }; showAll: () => () => void };
 
 const turn = (x: number, y: number, deg: number) => {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -43,9 +43,9 @@ const hold = (m: readonly [number, number], p: readonly [number, number], zoom: 
   return { x: clamp(m[0] - dx / zoom, 0, 1000), y: clamp(m[1] - dy / zoom, 0, 1000), zoom, rot };
 };
 
-export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged = [], focus, place, onPlace, edit, cursor, full: fullTarget, handle }: {
+export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged = [], focus, place, edit, cursor, full: fullTarget, handle }: {
   map: GameMap; under?: ReactNode; children?: ReactNode; toolbar?: ReactNode; caption?: ReactNode; avoid?: [number, number][]; /** Places already named by a pin. */ tagged?: (string | undefined)[];
-  /** The open pin, null when none is, undefined while that isn't known yet. When it changes and is out of sight, the map moves to it. */ focus?: [number, number] | null; /** Makes place names clickable. */ onPlace?: (name: string) => void; place?: string;
+  /** The open pin, null when none is, undefined while that isn't known yet. When it changes and is out of sight, the map moves to it. */ focus?: [number, number] | null; /** The place that is filtered on, marked by its name. */ place?: string;
   edit?: Edit; cursor?: string; full?: RefObject<HTMLElement | null>; handle?: RefObject<StageHandle | null>;
 }) {
   const shared = useContext(SharedViews)!;
@@ -67,8 +67,9 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   }, [map.name, setViews]);
   useImperativeHandle(handle, () => ({
     svg: svg.current!,
+    look: () => ({ rot: latest.current.rot, unit: px / latest.current.zoom / 1000 }),
     showAll: () => { const was = latest.current; flushSync(() => set({ ...HOME, rot: was.rot })); return () => set(was); },
-  }), [set]);
+  }), [set, px]);
 
   useEffect(() => {
     const seen = new ResizeObserver(([e]) => { const size = Math.min(e.contentRect.width, e.contentRect.height); if (size) setPx(1000 / size); });
@@ -140,6 +141,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   const up = (e: React.PointerEvent) => {
     if (!fingers.current.delete(e.pointerId)) return;
     if (act.current?.mode === "edit") edit?.up();
+    if (act.current?.mode === "turn" && !act.current.moved && e.button === 2) edit?.right(e.target as Element);
     // Lifting one of two fingers carries on as a drag with the other.
     const [left] = fingers.current.values();
     act.current = left ? { mode: "pan", from: left, view: latest.current, moved: true } : null;
@@ -185,7 +187,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
       "+": () => zoomBy(1.5), "=": () => zoomBy(1.5), "-": () => zoomBy(1 / 1.5), "0": reset, "[": () => rotate(-1), "]": () => rotate(1), f: toggleFull,
       ArrowLeft: () => pan(-1, 0), ArrowRight: () => pan(1, 0), ArrowUp: () => pan(0, -1), ArrowDown: () => pan(0, 1),
     };
-    if (e.key === "Escape" && full && !document.fullscreenElement) return setFull(false);
+    if (e.key === "Escape" && full && !document.fullscreenElement) { e.stopPropagation(); return setFull(false); }
     if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
   };
 
@@ -203,8 +205,8 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
           {under}
           <Lens.Provider value={lens}>
             {names.map((z) => (z.name === place || !tagged.includes(z.name)) && (
-              <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={`callout ${z.name.endsWith(" Site") ? "site" : ""} ${onPlace ? "hit" : ""} ${z.name === place ? "on" : ""}`} onClick={onPlace && (() => onPlace(z.name))}>
-                {onPlace && <><title>{z.name === place ? "Show every place" : `Show only ${z.name}`}</title><rect x={-z.name.length * 3.6 - 8} y="-12" width={z.name.length * 7.2 + 16} height="24" rx="5" /></>}<text dy="4">{z.name}</text>
+              <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={`callout ${z.name.endsWith(" Site") ? "site" : ""} ${z.name === place ? "on" : ""}`}>
+                {z.name === place && <rect x={-z.name.length * 3.6 - 8} y="-12" width={z.name.length * 7.2 + 16} height="24" rx="5" />}<text dy="4">{z.name}</text>
               </At>
             ))}
             {children}

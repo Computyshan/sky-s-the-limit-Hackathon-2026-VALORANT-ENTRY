@@ -5,7 +5,7 @@ It leaves out win rates "with and without" a habit: in the backtest a 23 point d
 from collections import Counter, defaultdict
 
 from . import habits
-from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WATCH, class_of
+from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WALLS, WATCH, class_of
 from .engine import cluster, collect, games, operator, rate, spot
 
 PER_AGENT = 2      # cards about one agent, so a single player can't fill the page
@@ -76,11 +76,13 @@ def use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_sc
     if cls == "placeable":
         ours = tools(store, us, map_, CLEARS)
         return f"Break it before you go in: {ours}." if ours else "Bait it or shoot it before you go in."
+    if ability in WALLS and kind == "setup":
+        return "It's placed before the round starts. The map shows where it usually runs, so plan which side of it you want to be on."
     if kind == "setup":
         # The data has where the player stood, not where it landed, so don't pretend to know.
         return f"It goes out before the round starts, so expect the same one every time. Watch one replay to see where it lands from {zone}, then plan around that."
     if kind == "any":
-        return f"It comes at no fixed time. Keep something back for it when you're near {zone}."
+        return f"It comes from {zone} at no fixed time. Keep something back for it."
     if cls == "recon":
         return f"It comes {when}. Hold back until it's used, then move."
     if cls == "flash":
@@ -120,7 +122,7 @@ def anchor_card(store, map_, h, found, rounds, self_scout):
             else f"Go {best}: {who} had nothing set up there in {empty[best]} of {len(placed)} rounds.")
     where = "in Mid" if area == "Mid" else f"on {area}"
     return {"kind": "anchor", "zone": f"{area} Site" if area != "Mid" else "Mid", "title": f"{who} plays {where}", "unit": f"rounds with a {who} setup", "spot": None,
-            "at": [spots[0]["u"], spots[0]["v"]], "answer": text, "pins": [{k: s[k] for k in ("u", "v", "img", "name", "aim")} for s in spots[:4]],
+            "at": [spots[0]["u"], spots[0]["v"]], "answer": text, "pins": [{k: s[k] for k in ("u", "v", "img", "name", "aim", "exact")} for s in spots[:4]],
             "notes": [["Who", names([p["name"] for p in spots[0]["players"][:3]], "and")]] + [[f"Nothing on {s}", f"{n} of {len(placed)} rounds"] for s, n in empty.items()]}
 
 

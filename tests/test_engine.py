@@ -217,3 +217,49 @@ def test_missing_data_names_the_next_step(store):
     assert missing(folder) is None
     (folder / "index.json").unlink()
     assert "pipeline/extract.py" in missing(folder)
+
+
+def test_only_utility_left_at_the_player_is_an_exact_location(store):
+    for g in ("g1", "g2"):
+        store.game(g)["casts"] += [[1, "p1", a, 5, 10, 10, 0] for a in ("cyber-cage", "spycam", "something-new")]
+    found = {a["ability"]: a for a in engine.utility(store, "T", Filters(map="test"))["abilities"]}
+    # An ability nobody has sorted yet gets the warning too, rather than a wrong promise.
+    assert {k: a["exact"] for k, a in found.items()} == {"trapwire": True, "cyber-cage": False, "spycam": False, "something-new": False}
+    assert all(p["exact"] == a["exact"] for a in found.values() for p in a["places"])
+
+
+def test_answers_do_not_claim_to_know_where_thrown_utility_is(store):
+    answer = lambda side, ability: insights.use_answer(store, "U", "test", side, "cypher", ability, "A Main", [{"round": 1, "t": -5}], None, False)
+    assert "thrown from A Main" in answer("defender", "cyber-cage")
+    assert "coming through A Main" in answer("attacker", "trapwire") and "coming through" not in answer("attacker", "spycam")
+
+
+def test_smokes_placed_from_a_map_have_no_direction(store):
+    # The player looks at a map while placing these, so where they faced says nothing about the smoke.
+    for g in ("g1", "g2"):
+        store.game(g)["casts"] += [[1, "p2", a, 5, 10, 10, 0] for a in ("sky-smoke", "ruse", "nebula-dissipate", "cloudburst")]
+    aims = {a["ability"]: a["places"][0]["aim"] for a in engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]}
+    assert aims.pop("cloudburst") is not None
+    assert aims == {"sky-smoke": None, "ruse": None, "nebula-dissipate": None}
+
+
+def test_viper_wall_runs_from_the_player_the_way_they_faced(store):
+    for g in ("g1", "g2"):
+        # The same wall in four rounds, once thrown 12 degrees off, and another direction in one.
+        store.game(g)["casts"] += [[i, "p2", "toxic-screen", -10, 30, 10, 90] for i in range(4)] + [[4, "p2", "toxic-screen", -10, 30, 10, 102]]
+        store.game(g)["casts"] += [[5, "p2", "toxic-screen", -10, 30, 10, 0]] + ([[6, "p2", "toxic-screen", -10, 30, 10, 180]] if g == "g1" else [])
+    (wall,) = engine.utility(store, "T", Filters(map="test", cls="smoke"))["abilities"]
+    (place,) = wall["places"]
+    # 60 m along the player's own y axis, which runs across the map image. Slightly off is still the same setup.
+    setups = place["wall"]["setups"]
+    assert [(s["line"], s["n"], len(s["throws"])) for s in setups[:2]] == [([0.1, 0.3, 0.7, 0.3], 10, 10), ([0.1, 0.3, 0.1, 0.9], 2, 2)]
+    # One they only tried once is still listed, last.
+    assert [s["n"] for s in setups] == [10, 2, 1] and place["wall"]["of"] == 13
+    assert (place["u"], place["v"], place["aim"], place["exact"]) == (0.1, 0.3, 0, True)
+    trap = engine.utility(store, "T", Filters(map="test", cls="placeable"))["abilities"][0]["places"][0]
+    assert trap["wall"] is None
+
+
+def test_answer_for_viper_wall_uses_the_known_direction(store):
+    answer = insights.use_answer(store, "U", "test", "defender", "jett", "toxic-screen", "A Main", [{"round": 1, "t": -5}], None, False)
+    assert "replay" not in answer and "map" in answer
