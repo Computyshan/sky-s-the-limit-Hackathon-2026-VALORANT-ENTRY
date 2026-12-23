@@ -32,7 +32,7 @@ cd web && npm install && npm run build && cd ..
 uv run uvicorn server.main:app       # http://127.0.0.1:8000
 ```
 
-While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pytest`. They use a made-up match, not hackathon data.
+While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pytest`. They use a made-up match, not hackathon data. How we use branches is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## How to read the numbers
 
