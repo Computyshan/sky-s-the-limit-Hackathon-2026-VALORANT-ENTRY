@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Meta } from "./api";
-import { type Area, areaOf, isHabit, sizeOf, turns } from "./areas";
+import { type Area, areaOf, isHabit, repeats, sizeOf, turns } from "./areas";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
 import { More, Segments, SIDES, toast } from "./ui";
 
@@ -240,7 +240,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
         const id = add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v, ...(aimed && { aim: 0 }) }, who, tag);
         // Keep holding to point a wall or a cone the right way.
         if (aimed) drag.current = { id, end: "aim", du: 0, dv: 0, u, v, moved: false, tag };
-        if (!stamp.ability) setTool("move");
+        if (!stamp.ability || !repeats(stamp.ability)) setTool("move");
       }
       else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); typeNext.current = e.pointerType !== "touch"; }
       else if (tool === "pen") { pen.current = [[u, v]]; pick(undefined); setTemp({ id: "temp", type: "pen", who, u, v, pts: pen.current }); }

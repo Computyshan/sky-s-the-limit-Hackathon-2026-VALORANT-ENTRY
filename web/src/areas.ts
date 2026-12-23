@@ -52,6 +52,9 @@ const slug = (id: string) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const areaOf = (ability?: string): Area | undefined => { const id = slug(ability ?? ""); return AREAS[id === "nebuladissipate" ? "nebula" : id]; };
 /** Whether turning it changes what it covers. */
 export const turns = (a?: Area) => !!a && a.kind !== "circle";
+/** Used twice a round or more, and without an area to adjust, so the next one is most likely the same again. From the same wiki pages. */
+const REPEATS = new Set(["curveball", "devour", "dismiss", "flashdrive", "flashpoint", "gatecrash", "guidinglight", "leer", "prowler", "shroudedstep", "sloworb"]);
+export const repeats = (ability: string) => REPEATS.has(slug(ability));
 /** Our own ids have no dashes, the match data's do. Used for plans saved before habits were marked. */
 export const isHabit = (ability: string) => ability !== slug(ability);
 
