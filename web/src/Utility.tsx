@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
 import type { Screen } from "./Scout";
@@ -7,6 +7,8 @@ import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segme
 /** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
 const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
 const FIRST = 8;
+/** The list a coach goes back to, named after the type they had chosen. */
+const LISTS: Record<string, string> = { placeable: "Placeables", recon: "Recon", smoke: "Smokes", stall: "Stall & damage", flash: "Flashes", other: "Movement & other", all: "All utility" };
 /** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
 const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined, loose: false };
 
@@ -33,8 +35,20 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const heat = open ? one.data?.heat : data?.heat;
   const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
   /** Opening one is a step in the browser history, so Back closes it. Changing to another one while it is open isn't. */
-  const pick = (id: string) => go({ pick: id }, open ? false : "open");
+  const pick = (id: string) => {
+    if (!open) from.current = [panel.current?.scrollTop ?? 0, scrollY];
+    go({ pick: id }, open ? false : "open");
+  };
   const panel = useRef<HTMLElement>(null);
+  /** How far down the list was, in the panel and on a phone's page, so going back shows the same part of it. */
+  const from = useRef<[number, number]>(undefined);
+  useLayoutEffect(() => {
+    if (open) { panel.current?.scrollTo({ top: 0, behavior: "instant" }); return; }
+    if (!from.current) return;
+    panel.current?.scrollTo({ top: from.current[0], behavior: "instant" });
+    scrollTo({ top: from.current[1], behavior: "instant" });
+    from.current = undefined;
+  }, [!open]);
   const close = () => {
     panel.current?.querySelector<HTMLElement>(".item.open > button")?.focus({ preventScroll: true });
     go({ pick: "" }, "close");
@@ -52,7 +66,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
   const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.wall ? null : s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
   const drawn = show === "heat" ? (open ? [open] : data?.abilities ?? []) : pins;
-  const from = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
+  const cast = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
   const raised = pins.find((s) => s.id === lit);
   /** Which of the walls from the open place is drawn. Another place starts on its usual one again. */
   const [chosen, choose] = useState<[string, number]>(["", 0]);
@@ -75,24 +89,26 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         {!show && <Wall of={spot} setup={setup} every />}
         {raised !== spot && <Wall of={raised} />}
         {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
-        {!show && spot && pin("open", spot, { hot: true, tag: from(spot, spot.zone) })}
-        {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? from(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
+        {!show && spot && pin("open", spot, { hot: true, tag: cast(spot, spot.zone) })}
+        {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? cast(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
       </MapStage>
       <section ref={panel} className={`panel ${loading ? "busy" : ""}`}>
-        {closable && <div className="backbar"><button onClick={close} title="Close this ability (Esc)">← All abilities</button></div>}
+        {closable && <div className="backbar"><button onClick={close} title="Back to the list (Esc)">← {LISTS[cls] ?? meta.classes[cls]}</button></div>}
         {show === "plants" ? <>
           <h2>Where {self ? "we" : "they"} plant</h2>
           <ul className="plain">{data?.plants.sites.map((s) => <li key={s.site}><b>{s.site} site</b><span>{s.k} of {s.n} plants</span><strong>{pct(s)}</strong></li>)}</ul>
           <p className="note"><i className="swatch won" /> round won <i className="swatch" /> round lost</p>
         </> : <>
-          <h2>Where {self ? "we" : "they"} use utility on {SIDES[route.side].toLowerCase()}</h2>
-          <div className="row">
-            <label className="field"><span>Type of utility</span><select value={cls} onChange={(e) => go({ cls: e.target.value, pick: "" })}>{Object.entries(meta.classes).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="all">All utility</option></select></label>
-            <label className="field"><span>Time in round</span><select value={route.phase} onChange={(e) => go({ phase: e.target.value, pick: "" })}>{TIMES.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
-          </div>
+          {!open && <>
+            <h2>Where {self ? "we" : "they"} use utility on {SIDES[route.side].toLowerCase()}</h2>
+            <div className="row">
+              <label className="field"><span>Type of utility</span><select value={cls} onChange={(e) => go({ cls: e.target.value, pick: "" })}>{Object.entries(meta.classes).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="all">All utility</option></select></label>
+              <label className="field"><span>Time in round</span><select value={route.phase} onChange={(e) => go({ phase: e.target.value, pick: "" })}>{TIMES.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+            </div>
+          </>}
           <Status loading={loading && !data} error={error} retry={retry} empty={data && !list.length ? `Nothing repeated ${route.place ? `at ${route.place}` : "here"}. Try another type of utility, a longer period${narrowed ? ", or turn off a filter above" : ""}.` : undefined} />
           {show === "heat" && heat && <HeatKey max={heat.max} unit="rounds" />}
-          <ol className="items">{list.map((a) => {
+          <ol className="items">{(open ? [open] : list).map((a) => {
             const id = `${a.agent}|${a.ability}`, busiest = a.places[0];
             return (
               <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => (a === open ? close() : pick(id))}
@@ -122,7 +138,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
               </Row>
             );
           })}</ol>
-          {list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
+          {!open && list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
           <p className="note">Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
         </>}
       </section>
