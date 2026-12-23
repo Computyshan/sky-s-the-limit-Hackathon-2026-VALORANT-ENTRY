@@ -4,15 +4,16 @@ import type { Meta } from "./api";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
 import { More, Segments, SIDES, toast } from "./ui";
 
-type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text";
-type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
+type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text" | "pen";
+type Point = [number, number];
+type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; /** Where a pen line goes. The first one is also u and v. */ pts?: Point[]; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
 type Step = { id: string; name: string; note: string; items: Item[] };
 /** `vs` is the team it was started for, so habits of another team don't end up in it. */
 type Plan = { id: string; name: string; map: string; side: string; vs?: string; updated: number; steps: Step[] };
 export type Draft = { key: number; map: string; side: string; team: string; note: string; item: Omit<Item, "id" | "who"> };
 /** A plan as it was, and the step that was open, so Undo also shows what it brought back. */
 type Moment = { plan: Plan; at: number };
-type Tool = "move" | "stamp" | "arrow" | "line" | "zone" | "text";
+type Tool = "move" | "stamp" | "arrow" | "line" | "zone" | "text" | "pen" | "erase";
 
 const KEY = "c9-valorant-plans";
 const NEW = "New plan";
@@ -50,6 +51,9 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   const help = useRef<HTMLDialogElement>(null);
   const labelBox = useRef<HTMLInputElement>(null);
   const drag = useRef<{ id: string; end: string | null; du: number; dv: number; u: number; v: number; moved: boolean; tag: string } | null>(null);
+  const pen = useRef<Point[]>(null);
+  /** `items` is what is left so far, because the mouse can move twice before the screen is drawn again. */
+  const rub = useRef<{ id?: string; from: Point; at: Point; items: Item[]; moved: boolean; tag: string } | null>(null);
   const grip = useRef<{ from: number; x: number; y: number } | null>(null);
   const undoTo = useRef<{ plan: Plan; at: number; past: Moment[]; future: Moment[]; tool: Tool; picked?: string } | null>(null);
   const burst = useRef({ tag: "", time: 0 });
@@ -170,11 +174,11 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
     const key = (e: KeyboardEvent) => {
       const on = e.target as HTMLElement;
       if (e.altKey || !whole.current?.checkVisibility() || on.closest('textarea, select, input:not([type="range"]), .pop, dialog')) return;
-      if ((drag.current || temp) && e.key !== "Escape") return;
+      if ((drag.current || rub.current || temp) && e.key !== "Escape") return;
       const k = e.key.toLowerCase(), slider = on.matches("input");
       const nudge = (x: number, y: number) => {
         // Up is up on the screen, however the map is turned.
-        const a = (-stage.current!.rot() * Math.PI) / 180, far = e.shiftKey ? 0.02 : 0.004;
+        const a = (-stage.current!.look().rot * Math.PI) / 180, far = e.shiftKey ? 0.02 : 0.004;
         const du = (x * Math.cos(a) - y * Math.sin(a)) * far, dv = (x * Math.sin(a) + y * Math.cos(a)) * far;
         change(shift(item!, du, dv), `nudge ${item!.id}`);
       };
@@ -194,7 +198,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       } else if (k === "," || k === ".") act = () => show(at + (k === "." ? 1 : -1));
       else if (e.repeat) return;
       else if (k === "delete" || k === "backspace") act = e.shiftKey ? () => removeStep(at) : item && remove;
-      else if (k === "escape") { setTemp(null); pick(undefined); setTool("move"); return; }
+      else if (k === "escape") { setTemp(null); pen.current = rub.current = null; pick(undefined); setTool("move"); return; }
       else if (k === "enter") act = item && !on.closest("button, a, summary, label") && (() => labelBox.current?.focus());
       else if (k === "<" || k === ">") act = () => moveStep(at, at + (k === ">" ? 1 : -1));
       else if (k === "n") act = () => addStep(!e.shiftKey);
@@ -226,10 +230,26 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       }
       if (tool === "stamp") { add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v }); if (!stamp.ability) setTool("move"); }
       else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); typeNext.current = e.pointerType !== "touch"; }
+      else if (tool === "pen") { pen.current = [[u, v]]; pick(undefined); setTemp({ id: "temp", type: "pen", who, u, v, pts: pen.current }); }
+      else if (tool === "erase") rub.current = { id: (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? undefined, from: [u, v], at: [u, v], items: step.items, moved: false, tag: `drag ${uid()}` };
       else setTemp({ id: "temp", type: tool, who, u, v, u2: u, v2: v });
       return true;
     },
     move: (u, v) => {
+      const { unit } = stage.current!.look(), line = pen.current, r = rub.current;
+      if (line) {
+        const [pu, pv] = line.at(-1)!;
+        if (Math.hypot(u - pu, v - pv) < 2 * unit) return;
+        pen.current = [...line, [u, v]];
+        return setTemp({ id: "temp", type: "pen", who, u: line[0][0], v: line[0][1], pts: pen.current });
+      }
+      if (r) {
+        if (!r.moved && Math.hypot(u - r.from[0], v - r.from[1]) < 4 * unit) return;
+        const left = r.items.flatMap((i) => (i.type === "pen" ? rubOut(i, r.at, [u, v], ERASER * unit, unit) : [i]));
+        r.moved = true; r.at = [u, v];
+        if (left.length !== r.items.length || left.some((i, n) => i !== r.items[n])) { r.items = left; setItems(left, r.tag); }
+        return;
+      }
       if (temp) setTemp({ ...temp, u2: u, v2: v });
       const d = drag.current;
       if (!d || (!d.moved && Math.hypot(u - d.u, v - d.v) < 0.003)) return;
@@ -237,19 +257,22 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       setItems(step.items.map((i) => {
         if (i.id !== d.id) return i;
         if (d.end) return d.end === "1" ? { ...i, u, v } : { ...i, u2: u, v2: v };
-        const nu = u - d.du, nv = v - d.dv;
-        return { ...i, u: nu, v: nv, ...(i.u2 !== undefined && { u2: i.u2 + nu - i.u, v2: i.v2! + nv - i.v }) };
+        return { ...i, ...shift(i, u - d.du - i.u, v - d.dv - i.v) };
       }), d.tag);
     },
     up: () => {
-      drag.current = null;
-      if (temp && Math.hypot(temp.u2! - temp.u, temp.v2! - temp.v) > 0.012) { const { id: _, who: __, ...rest } = temp; add(rest); }
+      const line = pen.current, r = rub.current;
+      drag.current = pen.current = rub.current = null;
+      if (line && line.length > 1) { add({ type: "pen", u: line[0][0], v: line[0][1], pts: thin(line, stage.current!.look().unit) }); pick(undefined); }
+      // A click removes whatever is under it. Rubbing only takes pen lines, so it can't take an agent along by accident.
+      if (r && !r.moved && r.id) setItems(step.items.filter((i) => i.id !== r.id));
+      if (temp?.u2 !== undefined && Math.hypot(temp.u2! - temp.u, temp.v2! - temp.v) > 0.012) { const { id: _, who: __, ...rest } = temp; add(rest); }
       setTemp(null);
       if (typeNext.current) { typeNext.current = false; labelBox.current?.focus(); labelBox.current?.select(); }
     },
     // A second finger means the coach is zooming, so take back whatever the first one just did.
     cancel: () => {
-      drag.current = null; typeNext.current = false; burst.current.tag = "";
+      drag.current = pen.current = rub.current = null; typeNext.current = false; burst.current.tag = "";
       setTemp(null);
       const back = undoTo.current;
       if (back) { setPlans((all) => all.map((p) => (p.id === back.plan.id ? back.plan : p))); setPast(back.past); setFuture(back.future); setTool(back.tool); pick(back.picked); }
@@ -288,7 +311,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   return (
     <div className="work board" ref={whole}>
       <div className="canvas">
-        <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : "crosshair"} full={whole} handle={stage} toolbar={<>
+        <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : tool === "erase" ? RUBBER : "crosshair"} full={whole} handle={stage} toolbar={<>
           <Segments label="Tool" value={tool} onChange={(t) => arm(t as Tool)} items={TOOLS} />
           <Segments label="Drawing for" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us", "X"], ["opp", "Opponent", "X"]]} />
           <div className="segments" role="group" aria-label="History">
@@ -297,7 +320,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
           </div>
           <button className="keysbtn" onClick={() => help.current!.showModal()} title="Keyboard shortcuts (?)">Shortcuts</button>
         </>}>
-          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => Number(y.type === "zone") - Number(x.type === "zone")).map((i) => <Shape key={i.id} i={i} on={i.id === picked} />)}
+          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => layer(x) - layer(y)).map((i) => <Shape key={i.id} i={i} on={i.id === picked} />)}
         </MapStage>
         <div className="steps">
           {/* On the whole row, because a fast mouse has left the step before the drag starts. */}
@@ -352,7 +375,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
           ))}
         </div>
         {item && <div className="selected">
-          <h3>Selected {item.type}</h3>
+          <h3>Selected {item.type === "pen" ? "drawing" : item.type}</h3>
           {(item.type === "ability" || item.type === "agent") && <label className="field"><span>Aim direction</span><input type="range" min="-180" max="180" value={item.aim ?? 0} onChange={(e) => change({ aim: +e.target.value }, `aim ${item.id}`)} /></label>}
           <label className="field"><span>Label</span><input ref={labelBox} value={item.text ?? ""} maxLength={60} placeholder="Shown next to it" onChange={(e) => change({ text: e.target.value }, `label ${item.id}`)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
           <div className="actions"><button onClick={swapSide}>Make it {item.who === "us" ? "opponent" : "ours"}</button><button onClick={remove}>Remove</button></div>
@@ -387,19 +410,67 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
 }
 
 /** Each tool with the key that picks it. */
-const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Place icon", "P"], ["arrow", "Arrow", "A"], ["line", "Line", "L"], ["zone", "Zone", "Z"], ["text", "Text", "T"]];
+const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Place icon", "P"], ["arrow", "Arrow", "A"], ["line", "Line", "L"], ["zone", "Zone", "Z"], ["text", "Text", "T"], ["pen", "Pen", "D"], ["erase", "Eraser", "E"]];
 const KEYS: [string, [string, string][]][] = [
-  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name]), ["X", "Switch between us and opponent"], ["Esc", "Back to Select"]]],
+  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["Esc", "Back to Select"]]],
   ["Steps", [["1 to 9", "Open a step"], [", or .", "Previous or next step"], ["N", "Add step"], ["Shift+N", "Add empty step"], ["R", "Rename step"], ["< or >", "Move step earlier or later"], ["Shift+Delete", "Remove step"]]],
   ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"]]],
   ["Plan", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo"], ["?", "Show this list"]]],
 ];
 
 /** The same item a bit further along, stopping at the edge of the map. */
-function shift(i: Pick<Item, "u" | "v" | "u2" | "v2">, du: number, dv: number): Pick<Item, "u" | "v" | "u2" | "v2"> {
-  const fit = (d: number, ...at: number[]) => Math.max(-Math.min(...at), Math.min(1 - Math.max(...at), d));
-  const x = fit(du, i.u, i.u2 ?? i.u), y = fit(dv, i.v, i.v2 ?? i.v);
-  return { u: i.u + x, v: i.v + y, ...(i.u2 !== undefined && { u2: i.u2 + x, v2: i.v2! + y }) };
+type Spot = Pick<Item, "u" | "v" | "u2" | "v2" | "pts">;
+function shift(i: Spot, du: number, dv: number): Spot {
+  const us = i.pts?.map((p) => p[0]) ?? [i.u, i.u2 ?? i.u], vs = i.pts?.map((p) => p[1]) ?? [i.v, i.v2 ?? i.v];
+  const fit = (d: number, at: number[]) => Math.max(-Math.min(...at), Math.min(1 - Math.max(...at), d));
+  const x = fit(du, us), y = fit(dv, vs);
+  return { u: i.u + x, v: i.v + y, ...(i.u2 !== undefined && { u2: i.u2 + x, v2: i.v2! + y }), ...(i.pts && { pts: i.pts.map(([u, v]): Point => [u + x, v + y]) }) };
+}
+
+// ---- pen and eraser
+/** How far the eraser reaches, in screen pixels. The pointer is a circle of the same size. */
+const ERASER = 12;
+const RUBBER = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="${ERASER}" fill="#fff3" stroke="#000" stroke-width="3"/><circle cx="14" cy="14" r="${ERASER}" fill="none" stroke="#fff" stroke-width="1.5"/></svg>`)}") 14 14, crosshair`;
+/** Zones lie at the bottom and drawings on top of them, so icons can always be reached. */
+const layer = (i: Item) => (i.type === "zone" ? 0 : i.type === "pen" ? 1 : 2);
+
+/** How far `p` is from the straight line between `a` and `b`. */
+function away([u, v]: Point, a: Point, b: Point) {
+  const x = b[0] - a[0], y = b[1] - a[1], len = x * x + y * y;
+  const t = len ? Math.max(0, Math.min(1, ((u - a[0]) * x + (v - a[1]) * y) / len)) : 0;
+  return Math.hypot(u - a[0] - t * x, v - a[1] - t * y);
+}
+/** The same line with fewer points, never more than `off` away from what was drawn. */
+function thin(pts: Point[], off: number): Point[] {
+  const keep = new Set([0, pts.length - 1]), todo: Point[] = [[0, pts.length - 1]];
+  for (let part = todo.pop(); part; part = todo.pop()) {
+    const [from, to] = part;
+    let far = off, at = 0;
+    for (let i = from + 1; i < to; i++) { const d = away(pts[i], pts[from], pts[to]); if (d > far) { far = d; at = i; } }
+    if (at) { keep.add(at); todo.push([from, at], [at, to]); }
+  }
+  return pts.filter((_, i) => keep.has(i));
+}
+/** What is left of a pen line after the eraser went from `a` to `b`: the line itself if it wasn't touched, or its pieces. */
+function rubOut(i: Item, a: Point, b: Point, reach: number, unit: number): Item[] {
+  const pts = i.pts ?? [], dense = pts.slice(0, 1);
+  // Points are far apart on a straight part, so fill those in to cut in the right place.
+  for (const [u, v] of pts.slice(1)) {
+    const [pu, pv] = dense.at(-1)!, n = Math.max(1, Math.ceil(Math.hypot(u - pu, v - pv) / (reach / 4)));
+    for (let k = 1; k <= n; k++) dense.push([pu + ((u - pu) * k) / n, pv + ((v - pv) * k) / n]);
+  }
+  const pieces: Point[][] = [[]];
+  let hit = false;
+  for (const p of dense) if (away(p, a, b) > reach) pieces.at(-1)!.push(p); else { hit = true; if (pieces.at(-1)!.length) pieces.push([]); }
+  if (!hit) return [i];
+  // A label stays with the first piece.
+  return pieces.filter((p) => p.length > 1).map((p, n) => ({ ...i, id: n ? uid() : i.id, text: n ? undefined : i.text, u: p[0][0], v: p[0][1], pts: thin(p, unit / 2) }));
+}
+/** Curves through the middle of each pair of points, so a drawing doesn't look angular. */
+function curve(pts: Point[]) {
+  const at = ([u, v]: Point) => `${(u * 1000).toFixed(2)} ${(v * 1000).toFixed(2)}`;
+  const mid = pts.slice(1, -1).map((p, n) => `Q${at(p)} ${at(n === pts.length - 3 ? pts[n + 2] : [(p[0] + pts[n + 2][0]) / 2, (p[1] + pts[n + 2][1]) / 2])}`);
+  return `M${at(pts[0])}${mid.length ? mid.join("") : `L${at(pts.at(-1)!)}`}`;
 }
 
 const Icon = ({ d }: { d: string }): ReactNode => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
@@ -411,6 +482,11 @@ function Shape({ i, on }: { i: Item; on: boolean }) {
   const k = px * zoom ** -0.8;
   const c = COLOR[i.who], x = i.u * 1000, y = i.v * 1000, x2 = (i.u2 ?? 0) * 1000, y2 = (i.v2 ?? 0) * 1000;
   const label = (u: number, v: number, dy: number) => i.text && <At u={u} v={v}><text className="ink" dy={dy}>{i.text}</text></At>;
+  if (i.type === "pen") {
+    if (!i.pts?.length) return null;
+    const d = curve(i.pts);
+    return <g data-id={i.id} fill="none" strokeLinecap="round" strokeLinejoin="round"><path d={d} stroke="transparent" strokeWidth={18 * k} /><path d={d} stroke={on ? "#fff" : c} strokeWidth={4 * k} />{label(i.u, i.v, 24)}</g>;
+  }
   // Pull an end of the selected arrow, line or zone to change its shape.
   const ends = on && [[x, y], [x2, y2]].map(([cx, cy], n) => <circle key={n} className="end" data-end={n + 1} cx={cx} cy={cy} r={8 * k} fill="#fff" stroke={c} strokeWidth={3 * k} />);
   if (i.type === "zone") return <g data-id={i.id}><rect x={Math.min(x, x2)} y={Math.min(y, y2)} width={Math.abs(x2 - x)} height={Math.abs(y2 - y)} rx="10" fill={c} fillOpacity="0.22" stroke={on ? "#fff" : c} strokeWidth={2.5 * k} />{label((i.u + i.u2!) / 2, (i.v + i.v2!) / 2, 5)}{ends}</g>;
