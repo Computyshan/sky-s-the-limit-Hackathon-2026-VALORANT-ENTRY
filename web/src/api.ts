@@ -1,0 +1,56 @@
+import { useEffect, useState } from "react";
+
+export type Rate = { k: number; n: number; pct: number | null };
+export type Strength = "strong" | "fair" | "thin";
+export type Count = { id: string; n: number };
+export type Look = { name: string; img: string | null };
+export type Agent = { name: string; role: string; img: string; abilities: Record<string, Look> };
+export type GameMap = { name: string; img: string; zones: { name: string; uv: [number, number] }[] };
+export type Team = { id: string; name: string; maps: number; last: string; circuit: string };
+export type Meta = {
+  teams: Team[]; maps: Record<string, GameMap>; agents: Record<string, Agent>; classes: Record<string, string>; totals: { maps: number; rounds: number };
+};
+export type Heat = { cells: [number, number, number][]; max: number; size: number };
+export type Spot = {
+  id: string; agent: string; ability: string; name: string; img: string | null; cls: string; zone: string; x: number; y: number; u: number; v: number; aim: number | null;
+  used: Rate; strength: Strength; maps: number; players: { name: string; n: number }[]; when: Count[]; won: Rate; wonWithout: Rate;
+};
+export type Utility = {
+  rounds: number; maps: number; casts: number; heat: Heat; spots: Spot[];
+  abilities: (Look & { agent: string; ability: string; cls: string; n: number })[]; classes: { id: string; name: string; n: number }[];
+  plants: { points: [number, number, boolean][]; sites: (Rate & { site: string; won: Rate })[] };
+};
+export type Operator = {
+  rounds: number; held: Rate; bought: Rate; eco: number | null; won: Rate; wonWithout: Rate; firstKill: Rate; kills: number;
+  players: (Rate & { id: string; kills: number })[]; agents: (Rate & { id: string })[];
+  byMap: (Rate & { id: string; holders: Count[] })[]; byEvent: (Rate & { id: string; holders: Count[] })[];
+  windows?: { id: string; n: number; zones: (Rate & { zone: string })[]; forward: Rate }[]; heat?: Record<string, Heat>;
+  shots?: [number, number, number, number, number, string][];
+};
+export type Report = {
+  team: string; name: string; games: number; rounds: number; facts: (Rate & { label: string })[];
+  maps: { map: string; played: number; won: Rate; attack: Rate; defense: Rate; pistol: Rate; last: string; comps: { agents: string[]; n: number }[] }[];
+  players: { name: string; maps: number; agents: Count[]; kd: number; kpr: number; dpr: number; fk: Rate }[];
+};
+export type Card = {
+  id: string; kind: "utility" | "operator" | "plant"; map: string; side: string; title: string; zone: string; rate: Rate; unit?: string; strength: Strength; maps: number;
+  league?: number | null; spot?: Spot; at?: [number, number]; weapon?: string; forward?: Rate | null; counter: { text: string; evidence: string };
+};
+export type Options = Record<"maps" | "events" | "patches" | "comps" | "players" | "agents", Count[]>;
+
+export function useApi<T>(path: string, params: Record<string, string | undefined> | null) {
+  const query = params && new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1])).toString();
+  const url = query === null ? null : `/api/${path}?${query}`;
+  const [state, set] = useState<{ url: string | null; data?: T; error?: string }>({ url: null });
+  useEffect(() => {
+    if (!url) return;
+    const stop = new AbortController();
+    fetch(url, { signal: stop.signal })
+      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? "The server didn't answer"))))
+      .then((data: T) => set({ url, data }))
+      .catch((e) => stop.signal.aborted || set({ url, error: e.message }));
+    return () => stop.abort();
+  }, [url]);
+  // Keep showing the previous answer (dimmed) while a filter change loads.
+  return { data: state.data, error: state.url === url ? state.error : undefined, loading: !!url && state.url !== url };
+}

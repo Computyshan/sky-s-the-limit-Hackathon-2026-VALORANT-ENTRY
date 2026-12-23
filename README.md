@@ -1,0 +1,40 @@
+# C9 VALORANT scouting
+
+Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
+
+- **Insights:** the strongest habits, how often they happen, how that compares with all teams, and a suggested answer
+- **Team report:** maps, sides, pistols, compositions and players, next to our own numbers
+- **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
+- **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
+- **Board:** draw a plan step by step, add notes, and export it as an image or file
+- **Scout ourselves:** the same analysis on Cloud9
+
+## Run it
+
+Needs Python 3.14+, [uv](https://docs.astral.sh/uv/) and Node 22+. Clone the [hackathon data](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter) next to this folder, or set `STL_DATA_DIR`.
+
+```bash
+uv sync
+uv run python pipeline/assets.py     # map and ability images, map calibration
+uv run python pipeline/extract.py    # about 10 minutes on 12 cores, 80 MB
+uv run python pipeline/baseline.py   # what is normal for all teams
+cd web && npm install && npm run build && cd ..
+uv run uvicorn server.main:app       # http://127.0.0.1:8000
+```
+
+While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pytest`. They use a made-up match, not hackathon data.
+
+## How to read the numbers
+
+- **Rounds, not casts.** Using an ability twice in one round counts once. Percentages only count rounds where that agent was played.
+- **Position is where the player stood** when using the ability. The feed doesn't record where thrown utility lands.
+- **Zone** is the nearest official map callout.
+- **Evidence** is strong with 30+ rounds and a 95% lower bound of 40% or more, fair with 15+ rounds and 20% or more, otherwise thin.
+- **Holding a weapon** means having it when the round starts. Mid-round pickups aren't in the feed.
+- **Forward** means ground where at least 25% of the players standing there in the first 25 seconds, across all matches, are attackers.
+- **Suggested answers** are written rules (`server/engine.py`, `server/abilities.py`). The evidence under each one is counted from matches.
+- Maps GRID marks invalid or unfinished are left out.
+
+## Data and licenses
+
+The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. This project isn't endorsed by Riot Games.
