@@ -1,12 +1,13 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Meta } from "./api";
+import { type Area, areaOf, isHabit, sizeOf, turns } from "./areas";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
 import { More, Segments, SIDES, toast } from "./ui";
 
 type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text" | "pen";
 type Point = [number, number];
-type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; /** Where a pen line goes. The first one is also u and v. */ pts?: Point[]; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
+type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; /** Where a pen line goes. The first one is also u and v. */ pts?: Point[]; agent?: string; ability?: string; img?: string; aim?: number; /** Metres, for walls that can be shorter. */ len?: number; /** Show the ground it covers. */ area?: boolean; text?: string };
 type Step = { id: string; name: string; note: string; items: Item[] };
 /** `vs` is the team it was started for, so habits of another team don't end up in it. */
 type Plan = { id: string; name: string; map: string; side: string; vs?: string; updated: number; steps: Step[] };
@@ -44,6 +45,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   const [past, setPast] = useState<Moment[]>([]);
   const [future, setFuture] = useState<Moment[]>([]);
   const [temp, setTemp] = useState<Item | null>(null);
+  const [areas, setAreas] = useState(true);
   const [renaming, rename] = useState<string>();
   const [sliding, slide] = useState<{ from: number; to: number } | null>(null);
   const stage = useRef<StageHandle>(null);
@@ -63,6 +65,8 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   const at = Math.min(opened, plan.steps.length - 1);
   const step = plan.steps[at];
   const item = step.items.find((i) => i.id === picked);
+  const metre = Math.abs(meta.maps[plan.map].xm);
+  const area = item?.type === "ability" ? areaOf(item.ability) : undefined;
 
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch { toast("This browser is out of space, so changes aren't being saved. Export the plan to a file."); } }, [plans]);
 
@@ -80,13 +84,15 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   const setItems = (items: Item[], tag?: string) => write(withStep(plan, { items }), tag);
   /** A team can only have one of each agent, so placing one again moves it. Both teams can have the same agent. */
   const twinOf = (i: Pick<Item, "type" | "agent">, side: Item["who"]) => (i.type === "agent" && i.agent ? step.items.find((x) => x.type === "agent" && x.agent === i.agent && x.who === side) : undefined);
-  const add = (i: Omit<Item, "id" | "who">, side = who) => {
+  const add = (i: Omit<Item, "id" | "who">, side = who, tag?: string) => {
     const twin = twinOf(i, side);
     if (twin) {
       setItems(step.items.map((x) => (x === twin ? { ...x, u: i.u, v: i.v } : x))); pick(twin.id);
-      return toast(`${meta.agents[i.agent!]?.name ?? "This agent"} was already in this step, so it moved here.`);
+      toast(`${meta.agents[i.agent!]?.name ?? "This agent"} was already in this step, so it moved here.`);
+      return twin.id;
     }
-    const made = { ...i, id: uid(), who: side }; setItems([...step.items, made]); pick(made.id);
+    const made = { ...i, id: uid(), who: side }; setItems([...step.items, made], tag); pick(made.id);
+    return made.id;
   };
   const change = (p: Partial<Item>, tag?: string) => setItems(step.items.map((i) => (i.id === picked ? { ...i, ...p } : i)), tag);
   const remove = () => { setItems(step.items.filter((i) => i.id !== picked)); pick(undefined); };
@@ -161,7 +167,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
     const fits = (p: Plan) => p.map === draft.map && p.side === answer && (p.vs === draft.team || (!p.vs && used(p)));
     const found = fits(plan) ? plan : plans.find(fits);
     const base = found ?? { ...blank(draft.map, answer, `${meta.maps[draft.map].name} vs ${draft.team}`), vs: draft.team };
-    const made: Item = { ...draft.item, id: uid(), who: "opp" };
+    const made: Item = { ...draft.item, id: uid(), who: "opp", ...(draft.item.type === "ability" && { area: !!areaOf(draft.item.ability)?.self }) };
     const first = base.steps[0];
     const next = withStep(base, { items: [...first.items, made], note: [first.note, draft.note].filter(Boolean).join("\n") }, 0);
     if (found !== plan) forget();
@@ -206,6 +212,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       else if (/^[1-9]$/.test(k)) act = () => show(+k - 1);
       else if (e.shiftKey) return;
       else if (k === "r" || k === "f2") act = () => rename(step.id);
+      else if (k === "g") act = () => setAreas(!areas);
       else if (k === "x") act = () => setWho(who === "us" ? "opp" : "us");
       else { const t = TOOLS.find(([, , hint]) => hint.toLowerCase() === k); act = t && (() => arm(t[0])); }
       if (act) { e.preventDefault(); e.stopPropagation(); act(); }
@@ -228,7 +235,13 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
         if (hit?.type === "agent" && hit.agent && hit.agent in meta.agents) { pickAgent(hit.agent); setWho(hit.who); }
         return !!hit;
       }
-      if (tool === "stamp") { add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v }); if (!stamp.ability) setTool("move"); }
+      if (tool === "stamp") {
+        const aimed = turns(areaOf(stamp.ability)), tag = `drag ${uid()}`;
+        const id = add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v, ...(aimed && { aim: 0 }) }, who, tag);
+        // Keep holding to point a wall or a cone the right way.
+        if (aimed) drag.current = { id, end: "aim", du: 0, dv: 0, u, v, moved: false, tag };
+        if (!stamp.ability) setTool("move");
+      }
       else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); typeNext.current = e.pointerType !== "touch"; }
       else if (tool === "pen") { pen.current = [[u, v]]; pick(undefined); setTemp({ id: "temp", type: "pen", who, u, v, pts: pen.current }); }
       else if (tool === "erase") rub.current = { id: (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? undefined, from: [u, v], at: [u, v], items: step.items, moved: false, tag: `drag ${uid()}` };
@@ -256,6 +269,11 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
       d.moved = true;
       setItems(step.items.map((i) => {
         if (i.id !== d.id) return i;
+        if (d.end === "aim") {
+          const far = Math.hypot(u - i.u, v - i.v), a = areaOf(i.ability);
+          if (far < 14 * unit) return i;
+          return { ...i, aim: Math.round((Math.atan2(v - i.v, u - i.u) * 180) / Math.PI), ...(a?.kind === "box" && a.min && { len: Math.round(Math.max(a.min, Math.min(a.to - a.from, far / metre - a.from)) * 10) / 10 }) };
+        }
         if (d.end) return d.end === "1" ? { ...i, u, v } : { ...i, u2: u, v2: v };
         return { ...i, ...shift(i, u - d.du - i.u, v - d.dv - i.v) };
       }), d.tag);
@@ -324,9 +342,12 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
             <button onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">Undo</button>
             <button onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">Redo</button>
           </div>
+          <button aria-pressed={areas} onClick={() => setAreas(!areas)} title="Show the ground each ability covers (G)">Areas</button>
           <button className="keysbtn" onClick={() => help.current!.showModal()} title="Keyboard shortcuts (?)">Shortcuts</button>
         </>}>
-          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => layer(x) - layer(y)).map((i) => <Shape key={i.id} i={i} on={i.id === picked} />)}
+          {areas && step.items.map((i) => covers(i) && <Covered key={i.id} i={i} a={areaOf(i.ability)!} metre={metre} on={i.id === picked} />)}
+          {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => layer(x) - layer(y)).map((i) => <Shape key={i.id} i={i} on={i.id === picked} small={areas && covers(i)} />)}
+          {areas && item && covers(item) && turns(area) && <Turner i={item} a={area!} metre={metre} />}
         </MapStage>
         <div className="steps">
           {/* On the whole row, because a fast mouse has left the step before the drag starts. */}
@@ -383,6 +404,11 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
         {item && <div className="selected">
           <h3>Selected {item.type === "pen" ? "drawing" : item.type}</h3>
           {(item.type === "ability" || item.type === "agent") && <label className="field"><span>Aim direction</span><input type="range" min="-180" max="180" value={item.aim ?? 0} onChange={(e) => change({ aim: +e.target.value }, `aim ${item.id}`)} /></label>}
+          {area?.kind === "box" && area.min && <label className="field"><span>Length: {item.len ?? area.to - area.from} m</span><input type="range" min={area.min} max={area.to - area.from} step="0.5" value={item.len ?? area.to - area.from} onChange={(e) => change({ len: +e.target.value }, `length ${item.id}`)} /></label>}
+          {item.type === "ability" && (area
+            ? <><label className="check"><input type="checkbox" checked={covers(item)} onChange={(e) => { change({ area: e.target.checked }); if (e.target.checked) setAreas(true); }} /> Show the area ({sizeOf(area, item.len)})</label>
+              {item.who === "opp" && !covers(item) && !area.self && <p className="note tight">For a habit, the icon is where the player stood. Move it to where this lands before you show the area.</p>}</>
+            : <p className="note tight">There is no set area to show for this ability.</p>)}
           <label className="field"><span>Label</span><input ref={labelBox} value={item.text ?? ""} maxLength={60} placeholder="Shown next to it" onChange={(e) => change({ text: e.target.value }, `label ${item.id}`)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
           <div className="actions"><button onClick={swapSide}>Make it {item.who === "us" ? "opponent" : "ours"}</button><button onClick={remove}>Remove</button></div>
         </div>}
@@ -418,7 +444,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
 /** Each tool with the key that picks it. */
 const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Place icon", "P"], ["arrow", "Arrow", "A"], ["line", "Line", "L"], ["zone", "Zone", "Z"], ["text", "Text", "T"], ["pen", "Pen", "D"], ["erase", "Eraser", "E"]];
 const KEYS: [string, [string, string][]][] = [
-  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["Esc", "Back to Select"]]],
+  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name === "Eraser" ? "Eraser: drag over pen lines, or click any item" : name]), ["X", "Switch between us and opponent"], ["G", "Show or hide ability areas"], ["Esc", "Back to Select"]]],
   ["Steps", [["1 to 9", "Open a step"], [", or .", "Previous or next step"], ["N", "Add step"], ["Shift+N", "Add empty step"], ["R", "Rename step"], ["< or >", "Move step earlier or later"], ["Shift+Delete", "Remove step"]]],
   ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"], ["Right-click", "Remove any item"]]],
   ["Plan", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo"], ["?", "Show this list"]]],
@@ -431,6 +457,33 @@ function shift(i: Spot, du: number, dv: number): Spot {
   const fit = (d: number, at: number[]) => Math.max(-Math.min(...at), Math.min(1 - Math.max(...at), d));
   const x = fit(du, us), y = fit(dv, vs);
   return { u: i.u + x, v: i.v + y, ...(i.u2 !== undefined && { u2: i.u2 + x, v2: i.v2! + y }), ...(i.pts && { pts: i.pts.map(([u, v]): Point => [u + x, v + y]) }) };
+}
+
+// ---- the ground an ability covers
+/** A habit is placed where the player stood, so by default it only shows what starts there. */
+const covers = (i: Item) => { const a = i.type === "ability" ? areaOf(i.ability) : undefined; return !!a && (i.area ?? (!isHabit(i.ability!) || !!a.self)); };
+const reach = (i: Item, a: Area) => (a.kind === "box" ? a.from + (i.len ?? a.to - a.from) : a.r);
+/** Drawn in map units, so it grows with the map. It lets clicks through to what lies under it. */
+function Covered({ i, a, metre, on }: { i: Item; a: Area; metre: number; on: boolean }) {
+  const { zoom, px } = useLens();
+  const k = px * zoom ** -0.8, s = metre * 1000, c = COLOR[i.who], end = reach(i, a) * s;
+  const look = { fill: c, fillOpacity: 0.2, stroke: on ? "#fff" : c, strokeWidth: 2 * k, strokeLinejoin: "round" as const };
+  const half = a.kind === "cone" ? (a.angle * Math.PI) / 360 : 0;
+  return (
+    <g className="covered" pointerEvents="none" transform={`translate(${i.u * 1000} ${i.v * 1000}) rotate(${i.aim ?? 0})`}>
+      {a.kind === "circle" && <><circle r={end} {...look} />{a.inner && <circle r={a.inner * s} {...look} strokeDasharray={`${5 * k} ${4 * k}`} />}</>}
+      {a.kind === "cone" && <path d={`M0 0 L${end * Math.cos(half)} ${-end * Math.sin(half)} A${end} ${end} 0 0 1 ${end * Math.cos(half)} ${end * Math.sin(half)} Z`} {...look} />}
+      {a.kind === "box" && <rect x={a.from * s} y={(-a.wide * s) / 2} width={end - a.from * s} height={a.wide * s} {...look} />}
+      {a.kind === "cross" && <path d={`M${-end} 0 H${end} M0 ${-end} V${end}`} {...look} strokeWidth={4 * k} />}
+    </g>
+  );
+}
+/** The dot that turns the selected ability, and sets the length if it has one. */
+function Turner({ i, a, metre }: { i: Item; a: Area; metre: number }) {
+  const { zoom, px } = useLens();
+  const k = px * zoom ** -0.8, exact = a.kind === "box" && a.min;
+  const far = Math.max(reach(i, a) > 100 ? 15 * metre * 1000 : reach(i, a) * metre * 1000, exact ? 0 : 38 * k), t = ((i.aim ?? 0) * Math.PI) / 180;
+  return <g data-id={i.id}><circle className="end" data-end="aim" cx={i.u * 1000 + far * Math.cos(t)} cy={i.v * 1000 + far * Math.sin(t)} r={8 * k} fill="#fff" stroke={COLOR[i.who]} strokeWidth={3 * k}><title>Drag to turn</title></circle></g>;
 }
 
 // ---- pen and eraser
@@ -482,7 +535,8 @@ function curve(pts: Point[]) {
 const Icon = ({ d }: { d: string }): ReactNode => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 const COLOR = { us: "#3cc0ff", opp: "#ff4853" };   // --us and --opp, written out because the saved image has no stylesheet
-function Shape({ i, on }: { i: Item; on: boolean }) {
+/** `small` makes room for the area around it, because a smoke is hardly bigger than its icon. */
+function Shape({ i, on, small }: { i: Item; on: boolean; small?: boolean }) {
   const { zoom, rot, px } = useLens();
   // Lines keep the same thickness on screen at any zoom. Arrows and zones still cover the same ground.
   const k = px * zoom ** -0.8;
@@ -503,10 +557,13 @@ function Shape({ i, on }: { i: Item; on: boolean }) {
   if (i.type === "text") return <At data-id={i.id} u={i.u} v={i.v}><text className="ink big" style={{ fill: c }}>{i.text || "Note"}</text>{on && <rect x="-40" y="-20" width="80" height="28" rx="5" fill="none" stroke="#fff" strokeDasharray="5 4" />}</At>;
   return (
     <At data-id={i.id} u={i.u} v={i.v}>
-      {i.aim !== undefined && <path d="M19 -7 L33 0 L19 7 Z" fill={c} transform={`rotate(${i.aim + rot})`} />}
-      <circle r="17" fill="#10171e" stroke={c} strokeWidth="3" />
-      {i.img ? <image href={i.img} x="-12" y="-12" width="24" height="24" /> : <path d="M-6 -6 L6 6 M6 -6 L-6 6" stroke={c} strokeWidth="4" strokeLinecap="round" />}
-      {on && <circle r="23" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="6 5" />}
+      {small && <circle r="17" fill="transparent" />}
+      <g transform={small ? "scale(.6)" : undefined}>
+        {i.aim !== undefined && <path d="M19 -7 L33 0 L19 7 Z" fill={c} transform={`rotate(${i.aim + rot})`} />}
+        <circle r="17" fill="#10171e" stroke={c} strokeWidth="3" />
+        {i.img ? <image href={i.img} x="-12" y="-12" width="24" height="24" /> : <path d="M-6 -6 L6 6 M6 -6 L-6 6" stroke={c} strokeWidth="4" strokeLinecap="round" />}
+        {on && <circle r="23" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="6 5" />}
+      </g>
       {i.text && <text className="ink" dy="34">{i.text}</text>}
     </At>
   );
