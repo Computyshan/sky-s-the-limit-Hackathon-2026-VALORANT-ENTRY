@@ -1,24 +1,30 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Meta } from "./api";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
 import { More, Segments, SIDES, toast } from "./ui";
 
 type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text";
 type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
-type Step = { name: string; note: string; items: Item[] };
+type Step = { id: string; name: string; note: string; items: Item[] };
 /** `vs` is the team it was started for, so habits of another team don't end up in it. */
 type Plan = { id: string; name: string; map: string; side: string; vs?: string; updated: number; steps: Step[] };
 export type Draft = { key: number; map: string; side: string; team: string; note: string; item: Omit<Item, "id" | "who"> };
+/** A plan as it was, and the step that was open, so Undo also shows what it brought back. */
+type Moment = { plan: Plan; at: number };
 type Tool = "move" | "stamp" | "arrow" | "line" | "zone" | "text";
 
 const KEY = "c9-valorant-plans";
 const NEW = "New plan";
 const uid = () => Math.random().toString(36).slice(2, 10);
-const blank = (map: string, side = "attacker", name = NEW): Plan => ({ id: uid(), name, map, side, updated: Date.now(), steps: ["Setup", "Execute", "After plant"].map((n) => ({ name: n, note: "", items: [] })) });
+const blank = (map: string, side = "attacker", name = NEW): Plan => ({ id: uid(), name, map, side, updated: Date.now(), steps: ["Setup", "Execute", "After plant"].map((n) => ({ id: uid(), name: n, note: "", items: [] })) });
 const isPlan = (p: any, maps: object): p is Plan => p && typeof p.name === "string" && p.map in maps && Array.isArray(p.steps) && p.steps.length > 0 && p.steps.every((s: any) => typeof s?.name === "string" && Array.isArray(s.items));
 
+/** Plans saved by an older version have steps without an id. */
+const complete = (p: Plan): Plan => ({ ...p, steps: p.steps.map((s) => ({ ...s, id: s.id ?? uid(), note: s.note ?? "" })) });
+
 function load(maps: object): Plan[] {
-  try { return (JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown[]).filter((p): p is Plan => isPlan(p, maps)); } catch { return []; }
+  try { return (JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown[]).filter((p): p is Plan => isPlan(p, maps)).map(complete); } catch { return []; }
 }
 
 /** Worth keeping: it has something in it, or the coach gave it a name. */
@@ -28,35 +34,112 @@ const used = (p: Plan) => p.name !== NEW || p.steps.some((s) => s.items.length |
 export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { meta: Meta; draft: Draft | null; opponent: string; map: string; onMap: (map: string) => void; onOpen: (map: string) => void }) {
   const [plans, setPlans] = useState<Plan[]>(() => { const p = load(meta.maps); return p.some((x) => x.map === map) ? p : [blank(map), ...p.filter(used)]; });
   const [open, setOpen] = useState(() => plans.find((p) => p.map === map)!.id);
-  const [at, setAt] = useState(0);
+  const [opened, setAt] = useState(0);
   const [tool, setTool] = useState<Tool>("move");
   const [who, setWho] = useState<"us" | "opp">("us");
   const [agent, setAgent] = useState("jett");
   const [stamp, setStamp] = useState<{ ability?: string; img: string }>({ img: meta.agents.jett.img });
   const [picked, pick] = useState<string>();
-  const [past, setPast] = useState<Plan[]>([]);
+  const [past, setPast] = useState<Moment[]>([]);
+  const [future, setFuture] = useState<Moment[]>([]);
   const [temp, setTemp] = useState<Item | null>(null);
+  const [renaming, rename] = useState<string>();
+  const [sliding, slide] = useState<{ from: number; to: number } | null>(null);
   const stage = useRef<StageHandle>(null);
   const whole = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: string; du: number; dv: number; before: Plan; moved: boolean } | null>(null);
-  const undoTo = useRef<{ plan: Plan; past: Plan[] } | null>(null);
+  const help = useRef<HTMLDialogElement>(null);
+  const labelBox = useRef<HTMLInputElement>(null);
+  const drag = useRef<{ id: string; end: string | null; du: number; dv: number; u: number; v: number; moved: boolean; tag: string } | null>(null);
+  const grip = useRef<{ from: number; x: number; y: number } | null>(null);
+  const undoTo = useRef<{ plan: Plan; at: number; past: Moment[]; future: Moment[]; tool: Tool; picked?: string } | null>(null);
+  const burst = useRef({ tag: "", time: 0 });
+  const copied = useRef<Item>(undefined);
+  const typeNext = useRef(false);
   const plan = plans.find((p) => p.id === open) ?? plans[0];
-  const step = plan.steps[Math.min(at, plan.steps.length - 1)];
+  const at = Math.min(opened, plan.steps.length - 1);
+  const step = plan.steps[at];
   const item = step.items.find((i) => i.id === picked);
 
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch { toast("This browser is out of space, so changes aren't being saved. Export the plan to a file."); } }, [plans]);
 
-  const write = (next: Plan, remember: Plan | null = plan) => {
-    if (remember) setPast((p) => [...p.slice(-49), remember]);
-    setPlans((all) => all.map((p) => (p.id === next.id ? { ...next, updated: Date.now() } : p)));
+  /** Every change can be undone. Changes with the same `tag` in quick succession, like typing or dragging, are undone together. */
+  const write = (next: Plan, tag = "", before: Moment = { plan, at }) => {
+    const { tag: last, time } = burst.current, now = Date.now();
+    const same = tag && tag === last && (tag.startsWith("drag") || now - time < 1500);
+    burst.current = { tag, time: now };
+    if (!same) setPast((p) => [...p.slice(-49), before]);
+    setFuture([]);
+    setPlans((all) => all.map((p) => (p.id === next.id ? { ...next, updated: now } : p)));
   };
+  const forget = () => { setPast([]); setFuture([]); burst.current.tag = ""; };
   const withStep = (p: Plan, change: Partial<Step>, i = at): Plan => ({ ...p, steps: p.steps.map((s, j) => (j === i ? { ...s, ...change } : s)) });
-  const setItems = (items: Item[], remember?: Plan | null) => write(withStep(plan, { items }), remember);
-  const add = (i: Omit<Item, "id" | "who">) => { const made = { ...i, id: uid(), who }; setItems([...step.items, made]); pick(made.id); };
-  const change = (p: Partial<Item>) => setItems(step.items.map((i) => (i.id === picked ? { ...i, ...p } : i)));
+  const setItems = (items: Item[], tag?: string) => write(withStep(plan, { items }), tag);
+  /** A team can only have one of each agent, so placing one again moves it. Both teams can have the same agent. */
+  const twinOf = (i: Pick<Item, "type" | "agent">, side: Item["who"]) => (i.type === "agent" && i.agent ? step.items.find((x) => x.type === "agent" && x.agent === i.agent && x.who === side) : undefined);
+  const add = (i: Omit<Item, "id" | "who">, side = who) => {
+    const twin = twinOf(i, side);
+    if (twin) {
+      setItems(step.items.map((x) => (x === twin ? { ...x, u: i.u, v: i.v } : x))); pick(twin.id);
+      return toast(`${meta.agents[i.agent!]?.name ?? "This agent"} was already in this step, so it moved here.`);
+    }
+    const made = { ...i, id: uid(), who: side }; setItems([...step.items, made]); pick(made.id);
+  };
+  const change = (p: Partial<Item>, tag?: string) => setItems(step.items.map((i) => (i.id === picked ? { ...i, ...p } : i)), tag);
   const remove = () => { setItems(step.items.filter((i) => i.id !== picked)); pick(undefined); };
-  const undo = () => { const last = past.at(-1); if (!last) return; setPast(past.slice(0, -1)); setPlans((all) => all.map((p) => (p.id === last.id ? last : p))); if (last.map !== map) onMap(last.map); };
-  const go = (p: Plan) => { setOpen(p.id); setAt(0); pick(undefined); setPast([]); if (p.map !== map) onMap(p.map); };
+  const swapSide = () => {
+    const to = item!.who === "us" ? "opp" : "us";
+    if (twinOf(item!, to)) return toast(`${to === "us" ? "We" : "The opponent"} already ${to === "us" ? "have" : "has"} ${meta.agents[item!.agent!]?.name ?? "this agent"} in this step.`);
+    change({ who: to });
+  };
+  const travel = (from: Moment[], setFrom: typeof setPast, setTo: typeof setPast) => {
+    const last = from.at(-1);
+    if (!last) return;
+    burst.current.tag = "";
+    setFrom(from.slice(0, -1)); setTo((t) => [...t, { plan, at }]);
+    setPlans((all) => all.map((p) => (p.id === last.plan.id ? last.plan : p)));
+    setAt(last.at); rename(undefined);
+    if (last.plan.map !== map) onMap(last.plan.map);
+  };
+  const undo = () => travel(past, setPast, setFuture);
+  const redo = () => travel(future, setFuture, setPast);
+  const go = (p: Plan) => { setOpen(p.id); setAt(0); pick(undefined); rename(undefined); forget(); if (p.map !== map) onMap(p.map); };
+  const arm = (t: Tool) => { setTool(t); if (t !== "move") pick(undefined); };
+  const pickAgent = (id: string) => { setAgent(id); setStamp({ img: meta.agents[id].img }); };
+
+  // ---- steps
+  const show = (i: number) => { if (i < 0 || i >= plan.steps.length) return; setAt(i); if (i !== at) pick(undefined); };
+  /** Goes right after the open step. A copy starts from the same positions, so only what changes has to be moved. */
+  const addStep = (copy: boolean) => {
+    let n = plan.steps.length + 1;
+    while (plan.steps.some((s) => s.name === `Step ${n}`)) n++;
+    const made: Step = { id: uid(), name: `Step ${n}`, note: "", items: copy ? step.items.map((i) => ({ ...i, id: uid() })) : [] };
+    write({ ...plan, steps: plan.steps.toSpliced(at + 1, 0, made) }); setAt(at + 1); pick(undefined);
+  };
+  const moveStep = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= plan.steps.length) return;
+    const steps = plan.steps.toSpliced(from, 1).toSpliced(to, 0, plan.steps[from]);
+    write({ ...plan, steps }); setAt(steps.indexOf(step));
+  };
+  const removeStep = (i: number) => {
+    if (plan.steps.length < 2) return toast("A plan needs at least one step.");
+    const gone = plan.steps[i];
+    write({ ...plan, steps: plan.steps.toSpliced(i, 1) });
+    setAt(i < at ? at - 1 : Math.min(at, plan.steps.length - 2)); if (i === at) pick(undefined);
+    toast(`Removed “${gone.name}”.`, ["Put it back", () => putBack.current(plan.id, gone, i)]);
+  };
+  // Through a ref, because the message can still be pressed after other changes.
+  const putBack = useRef<(id: string, s: Step, i: number) => void>(() => {});
+  putBack.current = (id, s, i) => {
+    const p = plans.find((x) => x.id === id);
+    if (!p || p.steps.some((x) => x.id === s.id)) return;
+    if (p !== plan) go(p);
+    write({ ...p, steps: p.steps.toSpliced(i, 0, s) }, "", { plan: p, at: p === plan ? at : 0 }); setAt(Math.min(i, p.steps.length)); pick(undefined);
+  };
+  const nameStep = (s: Step, name: string) => {
+    rename(undefined);
+    if (name.trim() && name.trim() !== s.name) write({ ...plan, steps: plan.steps.map((x) => (x.id === s.id ? { ...x, name: name.trim() } : x)) });
+  };
+
   // The map was changed in the page header.
   useLayoutEffect(() => {
     if (plan.map === map) return;
@@ -77,60 +160,99 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
     const made: Item = { ...draft.item, id: uid(), who: "opp" };
     const first = base.steps[0];
     const next = withStep(base, { items: [...first.items, made], note: [first.note, draft.note].filter(Boolean).join("\n") }, 0);
-    if (found) { if (found !== plan) setPast([]); write(next, found); } else { setPlans((all) => [next, ...all.filter(used)]); setPast([]); }
+    if (found !== plan) forget();
+    if (found) write(next, "", { plan: found, at: 0 }); else setPlans((all) => [next, ...all.filter(used)]);
     setOpen(next.id); setAt(0); pick(made.id); setTool("move");
     toast(found ? `Added to “${next.name}”.` : `Started a plan: “${next.name}”.`, ["Open plan board", () => onOpen(next.map)]);
   }, [draft]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (!whole.current?.checkVisibility() || (e.target as HTMLElement).closest("input, textarea, select")) return;
-      if ((e.key === "Delete" || e.key === "Backspace") && picked) { e.preventDefault(); remove(); }
-      if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
-      if (e.key === "Escape") { pick(undefined); setTool("move"); }
+      const on = e.target as HTMLElement;
+      if (e.altKey || !whole.current?.checkVisibility() || on.closest('textarea, select, input:not([type="range"]), .pop, dialog')) return;
+      if ((drag.current || temp) && e.key !== "Escape") return;
+      const k = e.key.toLowerCase(), slider = on.matches("input");
+      const nudge = (x: number, y: number) => {
+        // Up is up on the screen, however the map is turned.
+        const a = (-stage.current!.rot() * Math.PI) / 180, far = e.shiftKey ? 0.02 : 0.004;
+        const du = (x * Math.cos(a) - y * Math.sin(a)) * far, dv = (x * Math.sin(a) + y * Math.cos(a)) * far;
+        change(shift(item!, du, dv), `nudge ${item!.id}`);
+      };
+      const paste = () => {
+        const { id: _, who: side, ...rest } = copied.current!;
+        const covered = step.items.some((i) => i.type === rest.type && i.u === rest.u && i.v === rest.v);
+        add(covered && !twinOf(rest, side) ? { ...rest, ...shift(rest, 0.03, 0.03) } : rest, side); setTool("move");
+      };
+      let act: (() => void) | undefined | false;
+      if (e.ctrlKey || e.metaKey) {
+        if (k === "z") act = e.shiftKey ? redo : undo;
+        else if (k === "y") act = redo;
+        else if (k === "c" && !e.shiftKey) act = item && !getSelection()?.toString() && (() => { copied.current = item; toast("Copied. Press Ctrl+V in any step to paste it."); });
+        else if (k === "v" && !e.shiftKey) act = copied.current && paste;
+      } else if (k.startsWith("arrow")) {
+        if (item && !slider) act = () => nudge(Number(k === "arrowright") - Number(k === "arrowleft"), Number(k === "arrowdown") - Number(k === "arrowup"));
+      } else if (k === "," || k === ".") act = () => show(at + (k === "." ? 1 : -1));
+      else if (e.repeat) return;
+      else if (k === "delete" || k === "backspace") act = e.shiftKey ? () => removeStep(at) : item && remove;
+      else if (k === "escape") { setTemp(null); pick(undefined); setTool("move"); return; }
+      else if (k === "enter") act = item && !on.closest("button, a, summary, label") && (() => labelBox.current?.focus());
+      else if (k === "<" || k === ">") act = () => moveStep(at, at + (k === ">" ? 1 : -1));
+      else if (k === "n") act = () => addStep(!e.shiftKey);
+      else if (k === "?") act = () => help.current!.showModal();
+      else if (/^[1-9]$/.test(k)) act = () => show(+k - 1);
+      else if (e.shiftKey) return;
+      else if (k === "r" || k === "f2") act = () => rename(step.id);
+      else if (k === "x") act = () => setWho(who === "us" ? "opp" : "us");
+      else { const t = TOOLS.find(([, , hint]) => hint.toLowerCase() === k); act = t && (() => arm(t[0])); }
+      if (act) { e.preventDefault(); e.stopPropagation(); act(); }
     };
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
+    // Before the map sees it, because arrow keys move the selected item instead of the map.
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
   });
 
   // Returning false hands the drag to the map, which moves it.
   const edit: Edit = {
     down: (u, v, e) => {
-      undoTo.current = { plan, past };
+      undoTo.current = { plan, at, past, future, tool, picked };
       if (tool === "move") {
-        const id = (e.target as Element).closest("[data-id]")?.getAttribute("data-id") ?? undefined;
+        const on = e.target as Element, id = on.closest("[data-id]")?.getAttribute("data-id") ?? undefined;
         pick(id);
         const hit = step.items.find((i) => i.id === id);
-        if (hit) drag.current = { id: hit.id, du: u - hit.u, dv: v - hit.v, before: plan, moved: false };
+        if (hit) drag.current = { id: hit.id, end: on.getAttribute("data-end"), du: u - hit.u, dv: v - hit.v, u, v, moved: false, tag: `drag ${uid()}` };
+        // Their abilities are most likely what comes next.
+        if (hit?.type === "agent" && hit.agent && hit.agent in meta.agents) { pickAgent(hit.agent); setWho(hit.who); }
         return !!hit;
       }
-      if (tool === "stamp") add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v });
-      else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); }
+      if (tool === "stamp") { add({ type: stamp.ability ? "ability" : "agent", agent, ability: stamp.ability, img: stamp.img, u, v }); if (!stamp.ability) setTool("move"); }
+      else if (tool === "text") { add({ type: "text", text: "Note", u, v }); setTool("move"); typeNext.current = e.pointerType !== "touch"; }
       else setTemp({ id: "temp", type: tool, who, u, v, u2: u, v2: v });
       return true;
     },
     move: (u, v) => {
       if (temp) setTemp({ ...temp, u2: u, v2: v });
       const d = drag.current;
-      if (!d) return;
+      if (!d || (!d.moved && Math.hypot(u - d.u, v - d.v) < 0.003)) return;
+      d.moved = true;
       setItems(step.items.map((i) => {
         if (i.id !== d.id) return i;
+        if (d.end) return d.end === "1" ? { ...i, u, v } : { ...i, u2: u, v2: v };
         const nu = u - d.du, nv = v - d.dv;
         return { ...i, u: nu, v: nv, ...(i.u2 !== undefined && { u2: i.u2 + nu - i.u, v2: i.v2! + nv - i.v }) };
-      }), d.moved ? null : d.before);
-      d.moved = true;
+      }), d.tag);
     },
     up: () => {
       drag.current = null;
       if (temp && Math.hypot(temp.u2! - temp.u, temp.v2! - temp.v) > 0.012) { const { id: _, who: __, ...rest } = temp; add(rest); }
       setTemp(null);
+      if (typeNext.current) { typeNext.current = false; labelBox.current?.focus(); labelBox.current?.select(); }
     },
     // A second finger means the coach is zooming, so take back whatever the first one just did.
     cancel: () => {
-      drag.current = null;
+      drag.current = null; typeNext.current = false; burst.current.tag = "";
       setTemp(null);
       const back = undoTo.current;
-      if (back) { setPlans((all) => all.map((p) => (p.id === back.plan.id ? back.plan : p))); setPast(back.past); }
+      if (back) { setPlans((all) => all.map((p) => (p.id === back.plan.id ? back.plan : p))); setPast(back.past); setFuture(back.future); setTool(back.tool); pick(back.picked); }
     },
   };
 
@@ -143,9 +265,10 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   };
   const exportImage = async () => {
     try {
+      flushSync(() => pick(undefined));   // the selection outline isn't part of the plan
       const back = stage.current!.showAll();
       const image = picture(stage.current!.svg, `${plan.name}: ${step.name}`, step.note);   // copies the map before its first await
-      back();
+      back(); pick(picked);
       file(await image, `-${step.name.replace(/\W+/g, "-")}.png`);
       toast("Image saved.");
     } catch { toast("The image couldn't be made. Try again, or export the plan as a file."); }
@@ -155,53 +278,90 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
     try {
       const p = JSON.parse(await f.text());
       if (!isPlan(p, meta.maps)) throw 0;
-      const next = { ...p, id: uid() };
+      const next = complete({ ...p, id: uid() });
       setPlans((all) => [next, ...all]); go(next); toast("Plan opened.");
     } catch { toast("That file isn't a plan exported from this board."); }
   };
 
-  const tools: [Tool, string][] = [["move", "Select"], ["stamp", "Place icon"], ["arrow", "Arrow"], ["line", "Line"], ["zone", "Zone"], ["text", "Text"]];
   const a = meta.agents[agent];
+  const placed = new Set(step.items.filter((i) => i.type === "agent" && i.who === who).map((i) => i.agent));
   return (
     <div className="work board" ref={whole}>
       <div className="canvas">
         <MapStage map={meta.maps[plan.map]} edit={edit} cursor={tool === "move" ? undefined : "crosshair"} full={whole} handle={stage} toolbar={<>
-          <Segments label="Tool" value={tool} onChange={(t) => setTool(t as Tool)} items={tools} />
-          <Segments label="Drawing for" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us"], ["opp", "Opponent"]]} />
-          <button onClick={undo} disabled={!past.length}>Undo</button>
+          <Segments label="Tool" value={tool} onChange={(t) => arm(t as Tool)} items={TOOLS} />
+          <Segments label="Drawing for" value={who} onChange={(w) => setWho(w as "us" | "opp")} items={[["us", "Us", "X"], ["opp", "Opponent", "X"]]} />
+          <div className="segments" role="group" aria-label="History">
+            <button onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">Undo</button>
+            <button onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">Redo</button>
+          </div>
+          <button className="keysbtn" onClick={() => help.current!.showModal()} title="Keyboard shortcuts (?)">Shortcuts</button>
         </>}>
           {[...step.items, ...(temp ? [temp] : [])].sort((x, y) => Number(y.type === "zone") - Number(x.type === "zone")).map((i) => <Shape key={i.id} i={i} on={i.id === picked} />)}
         </MapStage>
-        <div className="steps" role="group" aria-label="Steps">
-          {plan.steps.map((s, i) => <button key={i} aria-pressed={i === at} onClick={() => { setAt(i); pick(undefined); }}>{i + 1}. {s.name}</button>)}
-          <button onClick={() => { write({ ...plan, steps: [...plan.steps, { name: `Step ${plan.steps.length + 1}`, note: "", items: step.items.map((i) => ({ ...i, id: uid() })) }] }); setAt(plan.steps.length); pick(undefined); }}>Add step</button>
+        <div className="steps">
+          {/* On the whole row, because a fast mouse has left the step before the drag starts. */}
+          <ol aria-label="Steps"
+            onPointerMove={(e) => {
+              const g = grip.current;
+              if (!g) return;
+              if (!sliding && !e.buttons) { grip.current = null; return; }
+              if (!sliding && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 6) return;
+              if (!sliding) e.currentTarget.setPointerCapture(e.pointerId);
+              const over = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-step]")?.getAttribute("data-step");
+              slide({ from: g.from, to: over ? +over : g.from });
+            }}
+            onPointerUp={() => { if (sliding) moveStep(sliding.from, sliding.to); grip.current = null; slide(null); }}
+            onPointerCancel={() => { grip.current = null; slide(null); }}>
+            {plan.steps.map((s, i) => (
+              <li key={s.id} data-step={i} className={`${i === at ? "on" : ""} ${sliding?.from === i ? "held" : ""} ${sliding && sliding.to === i && sliding.from !== i ? (sliding.to < sliding.from ? "before" : "after") : ""}`}
+                onPointerDown={(e) => { if (!e.button && e.pointerType !== "touch" && !(e.target as Element).closest("input, .x")) grip.current = { from: i, x: e.clientX, y: e.clientY }; }}>
+                {renaming === s.id
+                  ? <input autoFocus aria-label="Step name" defaultValue={s.name} maxLength={40} onFocus={(e) => e.target.select()} onBlur={(e) => nameStep(s, e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.value = s.name; if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }} />
+                  : <button aria-pressed={i === at} title={`${i < 9 ? `Press ${i + 1} to open. ` : ""}Double-click to rename, drag to move`} onClick={() => show(i)} onDoubleClick={() => rename(s.id)}>{i + 1}. {s.name}</button>}
+                <button className="x" aria-label={`Remove step ${i + 1}, ${s.name}`} title={plan.steps.length < 2 ? "A plan needs at least one step" : "Remove step"} disabled={plan.steps.length < 2} onClick={() => removeStep(i)}><Icon d="M7 7l10 10M17 7L7 17" /></button>
+              </li>
+            ))}
+          </ol>
+          <div className="stepacts" role="group" aria-label="Change the open step">
+            <button aria-label="Move step earlier" title="Move step earlier (<)" disabled={at === 0} onClick={() => moveStep(at, at - 1)}><Icon d="M19 12H5M11 6l-6 6 6 6" /></button>
+            <button aria-label="Move step later" title="Move step later (>)" disabled={at === plan.steps.length - 1} onClick={() => moveStep(at, at + 1)}><Icon d="M5 12h14M13 6l6 6-6 6" /></button>
+            <button title="Rename step (R)" onClick={() => rename(step.id)}>Rename</button>
+            <button title="Add a step after this one that starts from the same positions (N)" onClick={() => addStep(true)}>Add step</button>
+            <button title="Add a step after this one with nothing on it (Shift+N)" onClick={() => addStep(false)}>Add empty step</button>
+          </div>
         </div>
       </div>
-      <aside className="panel">
+      <aside className="panel" onKeyDown={(e) => { if (e.key === "Escape") (e.target as HTMLElement).blur(); }}>
         <div className="planpick">
           <label className="field"><span>Plan</span><select value={plan.id} onChange={(e) => go(plans.find((p) => p.id === e.target.value)!)}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({meta.maps[p.map].name}, {SIDES[p.side]?.toLowerCase()})</option>)}</select></label>
           <button onClick={() => { const p = blank(plan.map); setPlans([p, ...plans]); go(p); }}>New plan</button>
         </div>
         <h3>Place on the map</h3>
-        <label className="field"><span>Agent</span><select value={agent} onChange={(e) => { setAgent(e.target.value); setStamp({ img: meta.agents[e.target.value].img }); setTool("stamp"); }}>
-          {Object.entries(meta.agents).sort(([, x], [, y]) => x.name.localeCompare(y.name)).map(([id, x]) => <option key={id} value={id}>{x.name}</option>)}</select></label>
-        <div className="palette">
-          {[["", { name: a.name, img: a.img }] as const, ...Object.entries(a.abilities)].map(([id, x]) => x.img && (
-            <button key={id} title={x.name} aria-label={`Place ${x.name}`} aria-pressed={tool === "stamp" && (stamp.ability ?? "") === id} onClick={() => { setStamp({ ability: id || undefined, img: x.img! }); setTool("stamp"); }}><img src={x.img} alt="" width="30" height="30" /></button>
+        <div className="agents" role="group" aria-label="Agent">
+          {Object.entries(meta.agents).sort(([, x], [, y]) => x.name.localeCompare(y.name)).map(([id, x]) => (
+            <button key={id} title={placed.has(id) ? `${x.name} is in this step. Placing it again moves it` : x.name} aria-label={`Place ${x.name}${placed.has(id) ? ", already in this step" : ""}`} aria-pressed={tool === "stamp" && !stamp.ability && id === agent}
+              className={`${id === agent ? "now" : ""} ${placed.has(id) ? `placed ${who}` : ""}`} onClick={() => { pickAgent(id); arm("stamp"); }}><img src={x.img} alt="" width="30" height="30" /></button>
+          ))}
+        </div>
+        <div className="palette" role="group" aria-label={`${a.name}'s abilities`}>
+          <small>{a.name}</small>
+          {Object.entries(a.abilities).map(([id, x]) => x.img && (
+            <button key={id} title={x.name} aria-label={`Place ${x.name}`} aria-pressed={tool === "stamp" && stamp.ability === id} onClick={() => { setStamp({ ability: id, img: x.img! }); arm("stamp"); }}><img src={x.img} alt="" width="30" height="30" /></button>
           ))}
         </div>
         {item && <div className="selected">
           <h3>Selected {item.type}</h3>
-          {(item.type === "ability" || item.type === "agent") && <label className="field"><span>Aim direction</span><input type="range" min="-180" max="180" value={item.aim ?? 0} onChange={(e) => change({ aim: +e.target.value })} /></label>}
-          <label className="field"><span>Label</span><input value={item.text ?? ""} maxLength={60} placeholder="Shown next to it" onChange={(e) => change({ text: e.target.value })} /></label>
-          <div className="actions"><button onClick={() => change({ who: item.who === "us" ? "opp" : "us" })}>Make it {item.who === "us" ? "opponent" : "ours"}</button><button onClick={remove}>Remove</button></div>
+          {(item.type === "ability" || item.type === "agent") && <label className="field"><span>Aim direction</span><input type="range" min="-180" max="180" value={item.aim ?? 0} onChange={(e) => change({ aim: +e.target.value }, `aim ${item.id}`)} /></label>}
+          <label className="field"><span>Label</span><input ref={labelBox} value={item.text ?? ""} maxLength={60} placeholder="Shown next to it" onChange={(e) => change({ text: e.target.value }, `label ${item.id}`)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
+          <div className="actions"><button onClick={swapSide}>Make it {item.who === "us" ? "opponent" : "ours"}</button><button onClick={remove}>Remove</button></div>
         </div>}
         <h3>{step.name}</h3>
-        <label className="field"><span>Notes for this step</span><textarea rows={6} value={step.note} placeholder={`What does ${opponent} do here, and what is our answer?`} onChange={(e) => write(withStep(plan, { note: e.target.value }), null)} /></label>
+        <label className="field"><span>Notes for this step</span><textarea rows={6} value={step.note} placeholder={`What does ${opponent} do here, and what is our answer?`} onChange={(e) => write(withStep(plan, { note: e.target.value }), `note ${step.id}`)} /></label>
         <div className="actions"><button className="primary" onClick={exportImage}>Save as image</button></div>
         <More name="Plan settings">
-          <label className="field"><span>Plan name</span><input value={plan.name} maxLength={80} onChange={(e) => write({ ...plan, name: e.target.value }, null)} /></label>
-          <label className="field"><span>Name of this step</span><input value={step.name} maxLength={40} onChange={(e) => write(withStep(plan, { name: e.target.value }), null)} /></label>
+          <label className="field"><span>Plan name</span><input value={plan.name} maxLength={80} onChange={(e) => write({ ...plan, name: e.target.value }, "plan name")} /></label>
           <div className="row">
             <label className="field"><span>Map</span><select value={plan.map} onChange={(e) => { write({ ...plan, map: e.target.value }); onMap(e.target.value); }}>{Object.entries(meta.maps).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
             <label className="field"><span>We play</span><select value={plan.side} onChange={(e) => write({ ...plan, side: e.target.value })}>{Object.entries(SIDES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
@@ -215,9 +375,34 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
           <p className="note">Plans are kept in this browser only. Save a file to share one or back it up.</p>
         </More>
       </aside>
+      <dialog className="keys" ref={help} aria-label="Keyboard shortcuts" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+        <div>
+          <header><h2>Keyboard shortcuts</h2><button onClick={() => help.current!.close()}>Close</button></header>
+          {KEYS.map(([name, rows]) => <section key={name}><h3>{name}</h3><dl>{rows.map(([keys, what]) => <div key={what}><dt>{keys.split(" ").map((k) => (k === "or" || k === "to" ? ` ${k} ` : <kbd key={k}>{k}</kbd>))}</dt><dd>{what}</dd></div>)}</dl></section>)}
+          <p className="note">On a Mac, use Cmd instead of Ctrl. While you type, press Esc to get back to the shortcuts.</p>
+        </div>
+      </dialog>
     </div>
   );
 }
+
+/** Each tool with the key that picks it. */
+const TOOLS: [Tool, string, string][] = [["move", "Select", "V"], ["stamp", "Place icon", "P"], ["arrow", "Arrow", "A"], ["line", "Line", "L"], ["zone", "Zone", "Z"], ["text", "Text", "T"]];
+const KEYS: [string, [string, string][]][] = [
+  ["Tools", [...TOOLS.map(([, name, k]): [string, string] => [k, name]), ["X", "Switch between us and opponent"], ["Esc", "Back to Select"]]],
+  ["Steps", [["1 to 9", "Open a step"], [", or .", "Previous or next step"], ["N", "Add step"], ["Shift+N", "Add empty step"], ["R", "Rename step"], ["< or >", "Move step earlier or later"], ["Shift+Delete", "Remove step"]]],
+  ["Selected item", [["Arrows", "Move it a little"], ["Shift+Arrows", "Move it further"], ["Enter", "Edit its label"], ["Ctrl+C", "Copy"], ["Ctrl+V", "Paste, also in another step"], ["Delete", "Remove"]]],
+  ["Plan", [["Ctrl+Z", "Undo"], ["Ctrl+Shift+Z", "Redo"], ["?", "Show this list"]]],
+];
+
+/** The same item a bit further along, stopping at the edge of the map. */
+function shift(i: Pick<Item, "u" | "v" | "u2" | "v2">, du: number, dv: number): Pick<Item, "u" | "v" | "u2" | "v2"> {
+  const fit = (d: number, ...at: number[]) => Math.max(-Math.min(...at), Math.min(1 - Math.max(...at), d));
+  const x = fit(du, i.u, i.u2 ?? i.u), y = fit(dv, i.v, i.v2 ?? i.v);
+  return { u: i.u + x, v: i.v + y, ...(i.u2 !== undefined && { u2: i.u2 + x, v2: i.v2! + y }) };
+}
+
+const Icon = ({ d }: { d: string }): ReactNode => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 const COLOR = { us: "#3cc0ff", opp: "#ff4853" };   // --us and --opp, written out because the saved image has no stylesheet
 function Shape({ i, on }: { i: Item; on: boolean }) {
@@ -226,10 +411,12 @@ function Shape({ i, on }: { i: Item; on: boolean }) {
   const k = px * zoom ** -0.8;
   const c = COLOR[i.who], x = i.u * 1000, y = i.v * 1000, x2 = (i.u2 ?? 0) * 1000, y2 = (i.v2 ?? 0) * 1000;
   const label = (u: number, v: number, dy: number) => i.text && <At u={u} v={v}><text className="ink" dy={dy}>{i.text}</text></At>;
-  if (i.type === "zone") return <g data-id={i.id}><rect x={Math.min(x, x2)} y={Math.min(y, y2)} width={Math.abs(x2 - x)} height={Math.abs(y2 - y)} rx="10" fill={c} fillOpacity="0.22" stroke={on ? "#fff" : c} strokeWidth={2.5 * k} />{label((i.u + i.u2!) / 2, (i.v + i.v2!) / 2, 5)}</g>;
+  // Pull an end of the selected arrow, line or zone to change its shape.
+  const ends = on && [[x, y], [x2, y2]].map(([cx, cy], n) => <circle key={n} className="end" data-end={n + 1} cx={cx} cy={cy} r={8 * k} fill="#fff" stroke={c} strokeWidth={3 * k} />);
+  if (i.type === "zone") return <g data-id={i.id}><rect x={Math.min(x, x2)} y={Math.min(y, y2)} width={Math.abs(x2 - x)} height={Math.abs(y2 - y)} rx="10" fill={c} fillOpacity="0.22" stroke={on ? "#fff" : c} strokeWidth={2.5 * k} />{label((i.u + i.u2!) / 2, (i.v + i.v2!) / 2, 5)}{ends}</g>;
   if (i.type === "arrow" || i.type === "line") {
     const t = (Math.atan2(y2 - y, x2 - x) * 180) / Math.PI, ink = on ? "#fff" : c;
-    return <g data-id={i.id}><line x1={x} y1={y} x2={x2} y2={y2} stroke="transparent" strokeWidth={20 * k} /><line x1={x} y1={y} x2={x2} y2={y2} stroke={ink} strokeWidth={4 * k} strokeLinecap="round" />{i.type === "arrow" && <path d="M6 0 L-14 -10 L-14 10 Z" fill={ink} transform={`translate(${x2} ${y2}) rotate(${t}) scale(${k})`} />}{label(i.u, i.v, 24)}</g>;
+    return <g data-id={i.id}><line x1={x} y1={y} x2={x2} y2={y2} stroke="transparent" strokeWidth={20 * k} /><line x1={x} y1={y} x2={x2} y2={y2} stroke={ink} strokeWidth={4 * k} strokeLinecap="round" />{i.type === "arrow" && <path d="M6 0 L-14 -10 L-14 10 Z" fill={ink} transform={`translate(${x2} ${y2}) rotate(${t}) scale(${k})`} />}{label(i.u, i.v, 24)}{ends}</g>;
   }
   if (i.type === "text") return <At data-id={i.id} u={i.u} v={i.v}><text className="ink big" style={{ fill: c }}>{i.text || "Note"}</text>{on && <rect x="-40" y="-20" width="80" height="28" rx="5" fill="none" stroke="#fff" strokeDasharray="5 4" />}</At>;
   return (

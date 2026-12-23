@@ -9,7 +9,7 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
    - **Utility:** each ability and the places it is used from, as spots or a heatmap, with placeable utility first. Click a place name on the map to see only what they use there
    - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
    - **Stats:** results, agents and players, next to our own numbers
-   - **Plan board:** draw a plan step by step, add notes, and save it as an image or file
+   - **Plan board:** draw a plan step by step, add, rename, move or remove steps, add notes, and save it as an image or file. Press `?` for the keyboard shortcuts
 
 **Finding your way:** the team and map in the header are menus, so you can switch either one and stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
 

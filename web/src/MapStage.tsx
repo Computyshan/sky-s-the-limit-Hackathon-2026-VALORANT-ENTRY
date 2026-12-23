@@ -29,8 +29,8 @@ export function At({ u, v, children, ...g }: { u: number; v: number; children: R
 }
 
 export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void };
-/** `showAll` zooms out to the whole map, without turning it, and returns a way back. */
-export type StageHandle = { svg: SVGSVGElement; showAll: () => () => void };
+/** `rot` is how far the map is turned now, in degrees. `showAll` zooms out to the whole map, without turning it, and returns a way back. */
+export type StageHandle = { svg: SVGSVGElement; rot: () => number; showAll: () => () => void };
 
 const turn = (x: number, y: number, deg: number) => {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -67,6 +67,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   }, [map.name, setViews]);
   useImperativeHandle(handle, () => ({
     svg: svg.current!,
+    rot: () => latest.current.rot,
     showAll: () => { const was = latest.current; flushSync(() => set({ ...HOME, rot: was.rot })); return () => set(was); },
   }), [set]);
 

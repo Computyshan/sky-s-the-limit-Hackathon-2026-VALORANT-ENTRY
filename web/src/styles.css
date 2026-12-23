@@ -262,11 +262,24 @@ thead th { color: var(--mute); font-weight: 400; font-size: 14px; }
 .scout > div:has(> .board) { min-height: 0; }
 .board { grid-template-columns: minmax(0, 1fr) 340px; background: var(--bg); }
 .canvas { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
-.steps { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; background: var(--panel); }
+.steps { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 12px 14px; background: var(--panel); max-height: 32vh; overflow-y: auto; }
+.steps ol, .stepacts { display: flex; flex-wrap: wrap; gap: 8px; } .steps button { white-space: nowrap; } .stepacts svg { display: block; } .stepacts button:has(svg) { padding: 8px 10px; }
+.steps li { position: relative; display: flex; } .steps li > button:first-child, .steps li > input { border-radius: 3px 0 0 3px; } .steps li > input { width: 170px; }
+.steps .x { padding: 0 7px; border-left: 0; border-radius: 0 3px 3px 0; color: var(--mute); } .steps .x svg { display: block; width: 16px; } .steps .x:hover:not(:disabled) { color: #fff; background: #b3202b; }
+.steps li.held { opacity: .5; } .steps li:is(.before, .after)::after { content: ""; position: absolute; top: -2px; bottom: -2px; left: -6px; width: 4px; border-radius: 2px; background: var(--us); } .steps li.after::after { left: auto; right: -6px; }
 .board .panel .field { margin-bottom: 12px; }
 .planpick { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; } .planpick .field { margin: 0 !important; }
 [data-id] { cursor: grab; }
-.palette { display: flex; flex-wrap: wrap; gap: 8px; } .palette button { padding: 6px; line-height: 0; } .palette button[aria-pressed="true"]:not(:first-child) img { filter: brightness(0); }
+.agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; margin-bottom: 12px; } .agents button { position: relative; padding: 3px; line-height: 0; } .agents img { width: 100%; height: auto; max-width: 34px; }
+.agents .now { border-color: var(--paper); } .agents .placed::after { content: ""; position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--us); border: 1.5px solid var(--ink); } .agents .placed.opp::after { background: var(--opp); }
+.end { cursor: move; }
+/* Messages stay clear of the step buttons. */
+@media (min-width: 821px) { .scout:has(> div:not([hidden]) > .board) ~ .toast { bottom: 124px; } }
+@media (hover: none) { .keysbtn { display: none; } }
+.keys { width: min(760px, calc(100vw - 24px)); max-height: 88dvh; padding: 0; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 3px; } .keys::backdrop { background: #000a; }
+.keys > div { padding: 22px 24px; columns: 2; column-gap: 32px; } .keys header, .keys .note { column-span: all; } .keys header { display: flex; justify-content: space-between; align-items: center; } .keys section { break-inside: avoid; } .keys h3 { margin-top: 18px; }
+.keys dl > div { grid-template-columns: 136px 1fr; padding: 5px 0; } kbd { display: inline-block; min-width: 26px; padding: 1px 7px; text-align: center; font: inherit; font-size: 14px; color: var(--text); background: var(--raise); border: 1px solid var(--line); border-radius: 3px; }
+.palette { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .palette small { flex: 1 0 100%; margin-bottom: -4px; } .palette button { padding: 6px; line-height: 0; } .palette button[aria-pressed="true"] img { filter: brightness(0); }
 .filebtn { padding: 8px 12px; font-size: 15px; border: 1px solid var(--line); border-radius: 3px; background: var(--raise); cursor: pointer; } .filebtn input { position: absolute; opacity: 0; width: 1px; height: 1px; } .filebtn:focus-within { outline: 3px solid var(--text); }
 textarea { resize: vertical; }
 
@@ -319,6 +332,7 @@ textarea { resize: vertical; }
   .controls button:nth-child(-n+4) { display: none; } .controls { top: 8px; right: 8px; } .controls button { width: 38px; height: 38px; }
   .stagebar { top: 8px; left: 8px; right: 54px; }
   .maprow { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; } .where svg { width: 116px; }
+  .steps { max-height: none; } .keys > div { columns: 1; padding: 16px; }
   .board:fullscreen { overflow-y: auto; } .stagebar .segments { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
