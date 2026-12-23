@@ -8,7 +8,7 @@ import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segme
 const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before the round"], ["0-20s", "First 20 seconds"], ["20-40s", "20 to 40 seconds"], ["40s+", "After 40 seconds"], ["post", "After the plant"]];
 const FIRST = 8;
 /** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
-const DOT = { size: 7, img: undefined, by: undefined, aim: undefined, loose: false };
+const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined, loose: false };
 
 /** One row per ability, with the places it is used from inside. The map shows the busiest place of each, or every place of the open one. */
 export default function UtilityView({ meta, route, go, scope, send, self }: Screen) {
@@ -91,6 +91,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                     <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s.id)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
                   ))}</ul>
                   {spot && a === open && <>
+                    <p className="note tight">{a.places.length > 1 ? <><i className="spotdot" />Dots on the map are the other places. Point at one to see it.</> : `The only place ${self ? "we" : "they"} used it from more than once.`}</p>
                     {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
                     {spot.wall && <p className="note tight"><b>The line on the map is the wall.</b> {spot.wall.same === spot.wall.of ? "It ran the same way every time" : `It ran this way in ${spot.wall.same} of ${spot.wall.of} rounds, and another way in the rest`}. Drawn at its full 60 m. It goes through walls.</p>}
                     <dl>

@@ -98,8 +98,8 @@ export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {
 
 /** A marker on the map. `aim` is the way the player faced, so it turns with the map while the icon stays upright.
  * Screens draw the open (`hot`) and pointed-at (`lit`) pin a second time on top, without onClick, so the ones below never change order and keep keyboard focus. */
-export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, loose, by, size = 15, onClick, onHover, label }: {
-  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; lit?: boolean; dim?: boolean; /** Not where the utility is, only where it was used from. */ loose?: boolean; /** The agent who used it. A loose pin shows them, with the ability as a badge, because only they were there. */ by?: string; size?: number; onClick?: () => void; onHover?: (on: boolean) => void; label?: string;
+export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, dot, loose, by, size = 15, onClick, onHover, label }: {
+  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; lit?: boolean; dim?: boolean; /** Another place, without its details. */ dot?: boolean; /** Not where the utility is, only where it was used from. */ loose?: boolean; /** The agent who used it. A loose pin shows them, with the ability as a badge, because only they were there. */ by?: string; size?: number; onClick?: () => void; onHover?: (on: boolean) => void; label?: string;
 }) {
   const { rot } = useLens();
   const r = hot || lit ? size + 4 : size;
@@ -109,7 +109,7 @@ export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, loose, by, size = 1
     onPointerEnter: () => onHover?.(true), onPointerLeave: () => onHover?.(false), onFocus: () => onHover?.(true), onBlur: () => onHover?.(false),
   };
   return (
-    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${lit ? "lit" : ""} ${dim ? "dim" : ""} ${loose ? "loose" : ""} ${onClick ? "hit" : ""}`} {...press}>
+    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${lit ? "lit" : ""} ${dim ? "dim" : ""} ${dot ? "other" : ""} ${loose ? "loose" : ""} ${onClick ? "hit" : ""}`} {...press}>
       {onClick && <circle className="ring" r={r + 9} />}
       {hot && <circle className="pulse" r={r + 14} />}
       {aim != null && <path className="aim" d={`M${r + 2} -7 L${r + 15} 0 L${r + 2} 7 Z`} transform={`rotate(${aim + rot})`} />}
