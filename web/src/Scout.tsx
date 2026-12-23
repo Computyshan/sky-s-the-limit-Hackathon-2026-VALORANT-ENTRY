@@ -33,9 +33,10 @@ export default function Scout({ meta, team, us, route: raw, go, pickTeam }: { me
     <MapViews>
       <div className={self ? "scout self" : "scout"}>
         <header>
+          <img className="scene" src={meta.maps[map].scene ?? meta.maps[map].banner ?? meta.maps[map].img} alt="" />
           <h1 className="unseen">{team.name} on {name}</h1>
-          <TeamSwitch meta={meta} team={team} pick={pickTeam} home={() => go({ team: "", map: "", tab: "" }, true)}><TeamLogo key={team.id} team={team} size={38} /><span><small>{self ? "Scouting ourselves" : "Scouting"}</small><b>{team.name}</b></span></TeamSwitch>
-          <MapSwitch meta={meta} route={route} go={go}><img src={meta.maps[map].banner ?? meta.maps[map].img} alt="" /><span><small>Map</small><b>{name}</b></span></MapSwitch>
+          <TeamSwitch meta={meta} team={team} pick={pickTeam} home={() => go({ team: "", map: "", tab: "" }, true)}><TeamLogo key={team.id} team={team} size={52} /><span><small>{self ? "Scouting ourselves" : "Scouting"}</small><b>{team.name}</b></span></TeamSwitch>
+          <MapSwitch meta={meta} route={route} go={go}><span><small>Map</small><b>{name}</b></span></MapSwitch>
           <nav aria-label="Analysis">{TABS.map(([id, label]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go({ tab: id }, tab !== id)}>{label}</button>)}</nav>
         </header>
         {tab !== "board" && <Filters meta={meta} team={team} route={route} go={go} options={options} />}

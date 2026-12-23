@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Count, Heat, Meta, Rate, Strength, Team } from "./api";
 import { At, useLens } from "./MapStage";
 
@@ -61,17 +62,25 @@ export function AgentIcon({ meta, id, size = 24 }: { meta: Meta; id: string; siz
   return a ? <img className="agent" src={a.img} alt={a.name} title={a.name} width={size} height={size} /> : <span>{id}</span>;
 }
 
-const RAMP = ["#2b5f8c", "#2f86b5", "#3fb0c9", "#8fd3b0", "#f2e29b"];
+/** From a haze to white. It only gets lighter, so it reads on a floor of any colour. */
+const RAMP = [0.14, 0.3, 0.5, 0.74, 0.97];
 export function HeatLayer({ heat }: { heat: Heat }) {
   const s = heat.size * 1000;
-  return <g>{heat.cells.map(([u, v, n], i) => {
-    const t = Math.sqrt(n / heat.max);
-    return <rect key={i} x={u * 1000 - s / 2} y={v * 1000 - s / 2} width={s} height={s} rx={s / 5} fill={RAMP[Math.min(4, Math.floor(t * 5))]} opacity={0.3 + 0.65 * t} />;
-  })}</g>;
+  return <g fill="#fff">{heat.cells.map(([u, v, n], i) =>
+    <rect key={i} x={u * 1000 - s / 2} y={v * 1000 - s / 2} width={s} height={s} opacity={RAMP[Math.min(4, Math.floor(Math.sqrt(n / heat.max) * 5))]} />)}</g>;
 }
 
 export function HeatKey({ max, unit }: { max: number; unit: string }) {
-  return <div className="key"><span>Fewer</span>{RAMP.map((c) => <i key={c} style={{ background: c }} />)}<span>More (up to {Math.round(max)} {unit})</span></div>;
+  return <div className="key"><span>Fewer</span>{RAMP.map((o) => <i key={o} style={{ opacity: o }} />)}<span>More (up to {Math.round(max)} {unit})</span></div>;
+}
+
+/** The picture that was pressed grows into the next step's header. `as` is the name styles.css gives it there. */
+export function morph(from: HTMLElement, as: "logo" | "scene", change: () => void) {
+  const picture = from.querySelector<HTMLElement>("img, svg");
+  if (!picture || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
+  picture.style.viewTransitionName = as;
+  // Pressing something else halfway cuts the movement short, which is fine.
+  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
 }
 
 /** The team's own logo, or the same shield with initials when there isn't one or it won't load. */
@@ -113,19 +122,27 @@ export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, size = 15, onClick,
 }
 
 /** One line in a list that opens to show the rest. Only one is open at a time, and it scrolls into view when it was opened from the map. */
-export function Row({ open, lit, onToggle, onHover, lead, title, note, rate, against, children }: {
-  open: boolean; lit?: boolean; onToggle: () => void; onHover?: (on: boolean) => void; lead?: ReactNode; title: string; note?: string; rate: Rate; against?: string; children: ReactNode;
+export function Row({ open, lit, onToggle, onHover, lead, title, note, rate, others, art, children }: {
+  open: boolean; lit?: boolean; onToggle: () => void; onHover?: (on: boolean) => void; lead?: ReactNode; title: string; note?: string; rate: Rate; /** The same number for other teams, in percent. */ others?: number; /** Who does it, shown while the row is open. */ art?: string; children: ReactNode;
 }) {
   const row = useRef<HTMLLIElement>(null), before = useRef<boolean>(undefined);
   useEffect(() => {
     // On arrival only the title has to be on screen, or a phone would scroll straight past the map.
-    if (open && !before.current) (before.current === undefined ? row.current!.firstElementChild! : row.current!).scrollIntoView({ block: "nearest" });
+    if (open && !before.current) {
+      const box = row.current!, { scrollMarginTop, scrollMarginBottom } = getComputedStyle(box);
+      const room = Math.min(innerHeight, box.closest(".panel")!.clientHeight) - parseFloat(scrollMarginTop) - parseFloat(scrollMarginBottom);
+      // One that is too tall to fit shows its top, not its end.
+      if (before.current === undefined) box.firstElementChild!.scrollIntoView({ block: "nearest" });
+      else box.scrollIntoView({ block: box.offsetHeight > room ? "start" : "nearest" });
+    }
     before.current = open;
   }, [open]);
   return (
     <li ref={row} className={`item ${open ? "open" : ""} ${lit ? "lit" : ""}`}>
       <button aria-expanded={open} onClick={onToggle} onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)} onFocus={() => onHover?.(true)} onBlur={() => onHover?.(false)}>
-        {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}{against && <small>{against}</small>}</strong>
+        {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}{others !== undefined && <small>others {others}%</small>}</strong>
+        {open && art && <img className="art" src={art} alt="" />}
+        <i className="gauge" aria-hidden="true"><i style={{ width: `${rate.pct ?? 0}%` }} />{others !== undefined && <u style={{ left: `${others}%` }} />}</i>
       </button>
       {open && <div className="inside">{children}</div>}
     </li>

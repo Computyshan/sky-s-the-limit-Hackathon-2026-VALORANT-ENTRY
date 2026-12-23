@@ -44,7 +44,7 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
         {!cards.length ? <Status loading={loading} error={error} retry={retry} empty={<><p>Nothing stands out. In these matches {data?.self ? "we" : "they"} play {side} here much like other teams do.</p>{narrowed && <button onClick={() => go({ since: "", until: "", event: "", patch: "", comp: "" })}>Use all matches</button>}</>} /> : <>
           <p className="note tight">What {data?.self ? "we" : "they"} do more than other teams, biggest difference first.</p>
           <ol className="items">{cards.map((c, i) => (
-            <Row key={c.id} open={i === picked} lit={c.id === lit} onHover={(on) => light(on ? c.id : undefined)} onToggle={() => open(i === picked ? "none" : c.id)} lead={<em>{i + 1}</em>} title={c.title} rate={c.rate} against={`others ${c.others}%`}>
+            <Row key={c.id} open={i === picked} lit={c.id === lit} onHover={(on) => light(on ? c.id : undefined)} onToggle={() => open(i === picked ? "none" : c.id)} lead={<em>{i + 1}</em>} title={c.title} rate={c.rate} others={c.others} art={c.spot ? meta.agents[c.spot.agent]?.portrait : undefined}>
               <div className="counter"><h3>{data!.self ? "How to be less predictable" : "Suggested answer"}</h3><p>{c.answer}</p></div>
               <Lasting level={c.level} test={data!.lasting[c.level]} />
               <More name="Show the numbers">

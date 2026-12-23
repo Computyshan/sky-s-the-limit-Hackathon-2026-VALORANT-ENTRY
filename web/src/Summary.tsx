@@ -18,8 +18,9 @@ export default function Summary({ meta, team, us, route, go, pickTeam }: { meta:
   const lineup = data?.lasting.lineup;
   const names = (maps: SummaryMap[]) => maps.map((m) => meta.maps[m.map].name).join(", ");
   return (
-    <main className={`page summary ${self ? "self" : ""}`}>
-      <TeamBanner meta={meta} team={team} self={self} size={56} pick={pickTeam} go={go} />
+    <main className={`summary ${self ? "self" : ""}`}>
+      <TeamBanner meta={meta} team={team} self={self} size={72} pick={pickTeam} go={go} />
+      <div className="page">
       <div className="askline">
         <div><h2 className="ask">Match summary</h2>{data?.from && <p className="note tight">{data.games} {data.games === 1 ? "map" : "maps"}, {day(data.from)} to {day(data.to!)}</p>}</div>
         <div className="tools"><Period team={team} route={route} go={go} /><button onClick={() => go({ tab: "", maps: "" }, true)}>Choose one map</button><button className="primary" onClick={() => print()} disabled={!shown.length}>Print</button></div>
@@ -39,6 +40,7 @@ export default function Summary({ meta, team, us, route, go, pickTeam }: { meta:
           {!picked.length && !!old.length && <p><small>Left out: {names(old)}. No team in our data played {old.length > 1 ? "them" : "it"} in the month before {self ? "our" : "their"} last match.</small></p>}
         </div>
       </>}
+      </div>
     </main>
   );
 }
@@ -52,7 +54,8 @@ function MapRow({ meta, m, self, many, open }: { meta: Meta; m: SummaryMap; self
     <li className="maprow">
       <div className="where">
         <svg viewBox="0 0 1000 1000" role="img" aria-label={`${map.name}, with the habits marked by number`}>
-          <image href={map.img} width="1000" height="1000" />
+          {map.floor && <image className="onscreen" href={map.floor} width="1000" height="1000" />}
+          <image className={map.floor && "onpaper"} href={map.img} width="1000" height="1000" />
           {cards.map((c, i) => <g key={c.id} transform={`translate(${at(c).join()})`}><circle r="62" /><text dy="30">{i + 1}</text></g>)}
         </svg>
         <div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Meta, type Team, useApi } from "./api";
 import MapSelect from "./MapSelect";
 import Scout from "./Scout";
@@ -51,6 +51,10 @@ function Steps({ meta }: { meta: Meta }) {
   // Compare an opponent with the Cloud9 roster that plays in the same league.
   const us = !team ? undefined : ours.find((t) => t.id === team.id) ?? ours.find((t) => women(t) === women(team)) ?? ours[0];
 
+  // The whole app takes on the colour of the map. Before there is one: blue for us, red for an opponent.
+  const hue = route.map ? meta.maps[route.map].hue ?? 240 : !team || team.id === us?.id ? 240 : 15;
+  useLayoutEffect(() => { document.documentElement.style.setProperty("--hue", `${hue}`); }, [hue]);
+
   // The latest route, because a confirmation can still be pressed after the coach has moved on.
   const latest = useRef(route);
   latest.current = route;
@@ -78,12 +82,15 @@ function Steps({ meta }: { meta: Meta }) {
 }
 
 /** Says who is being scouted. On screen in every step after the team is picked. */
-export function TeamBanner({ meta, team, self, size, pick, go }: { meta: Meta; team: Team; self: boolean; size: number; pick: (t: Team) => void; go: Go }) {
+export function TeamBanner({ meta, team, self, size, pick, go, children }: { meta: Meta; team: Team; self: boolean; size: number; pick: (t: Team) => void; go: Go; children?: ReactNode }) {
   return (
-    <div className="banner">
+    <div className="banner band">
       <TeamLogo key={team.id} team={team} size={size} />
-      <div className="who"><small>{self ? "Scouting ourselves" : "Scouting"}</small><h1>{team.name}</h1></div>
-      <TeamSwitch meta={meta} team={team} pick={pick} home={() => go({ team: "", map: "", tab: "" }, true)}>Change team</TeamSwitch>
+      <div className="who">
+        <small>{self ? "Scouting ourselves" : "Scouting"}</small><h1>{team.name}</h1>
+        <TeamSwitch meta={meta} team={team} pick={pick} home={() => go({ team: "", map: "", tab: "" }, true)}>Change team</TeamSwitch>
+      </div>
+      {children}
     </div>
   );
 }

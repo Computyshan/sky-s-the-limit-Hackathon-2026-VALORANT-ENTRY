@@ -193,13 +193,13 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   const names = useMemo(() => (shared.labels ? fitLabels(map, lens, avoid) : []), [shared.labels, map, lens, avoid]);
   const moved = view.zoom !== 1 || view.rot % 360 !== 0 || view.x !== 500 || view.y !== 500;
   return (
-    <div className="stage" ref={box}>
+    <div className="stage" ref={box} style={map.scene ? { "--scene": `url(${map.scene})` } as React.CSSProperties : undefined}>
       <svg ref={svg} viewBox="0 0 1000 1000" className={`map ${glide ? "glide" : ""} ${grab ? "grab" : ""}`} tabIndex={0} role="group" style={{ cursor: grab ? undefined : cursor, touchAction: edit || full || view.zoom > 1 ? "none" : "pan-y" }}
         aria-label={`${map.name} map. Plus and minus zoom, square brackets turn, arrow keys move, 0 resets, F is full screen.`}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key}
         onClickCapture={(e) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } }} onContextMenu={(e) => e.preventDefault()}>
         <g className="world" style={{ transform: `translate(500px, 500px) rotate(${view.rot}deg) scale(${view.zoom}) translate(${-view.x}px, ${-view.y}px)` }}>
-          <image href={map.img} width="1000" height="1000" className="ground" />
+          <image href={map.floor ?? map.img} width="1000" height="1000" className="ground" />
           {under}
           <Lens.Provider value={lens}>
             {names.map((z) => (z.name === place || !tagged.includes(z.name)) && (

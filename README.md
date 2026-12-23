@@ -13,6 +13,8 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
 
 **Finding your way:** the team and map in the header are menus, so you can switch either one and stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
 
+**Colors:** red is what they do, blue is us and our answer, and white marks what is switched on. Everything else takes the color of the map you are on, so you can tell at a glance which one it is. In a list, the bar under a habit is how often they do it, and the white mark is how often other teams do.
+
 **Moving the map:** scroll to zoom, drag to move, and hold Shift while dragging to turn it. On a touch screen, use two fingers. The buttons next to the map do the same, plus reset, place names and full screen. With the map selected, the keys are `+` `-` `[` `]` `0` `F` and the arrows.
 
 ## Run it
@@ -21,7 +23,7 @@ Needs [uv](https://docs.astral.sh/uv/), which gets Python 3.14 if you don't have
 
 ```bash
 uv sync
-uv run python pipeline/assets.py     # map and ability images, map calibration
+uv run python pipeline/assets.py     # map, agent and ability images, map colors and calibration
 uv run python pipeline/logos.py      # team logos, about 5 minutes. Optional
 uv run python pipeline/extract.py    # about 7 minutes on 12 cores, 90 MB
 uv run python pipeline/baseline.py   # what is normal for all teams
@@ -66,4 +68,4 @@ The match summary leaves out map ban and pick advice for the same reason. How mu
 
 ## Data and licenses
 
-The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. So are the team logos, which belong to the teams and are downloaded from vlr.gg by `pipeline/logos.py`. This project isn't endorsed by Riot Games.
+The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. So are the team logos, which belong to the teams and are downloaded from vlr.gg by `pipeline/logos.py`. The [Archivo](https://github.com/Omnibus-Type/Archivo) font is under the SIL Open Font License. This project isn't endorsed by Riot Games.

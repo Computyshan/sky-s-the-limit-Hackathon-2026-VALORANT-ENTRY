@@ -219,7 +219,7 @@ export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { m
   );
 }
 
-const COLOR = { us: "#4cc3f7", opp: "#ff6b66" };
+const COLOR = { us: "#3cc0ff", opp: "#ff4853" };   // --us and --opp, written out because the saved image has no stylesheet
 function Shape({ i, on }: { i: Item; on: boolean }) {
   const { zoom, rot, px } = useLens();
   // Lines keep the same thickness on screen at any zoom. Arrows and zones still cover the same ground.
@@ -252,8 +252,7 @@ async function picture(svg: SVGSVGElement, title: string, note: string): Promise
     el.setAttribute("href", data);
   }));
   copy.removeAttribute("class"); copy.removeAttribute("style");
-  copy.querySelectorAll(".ground").forEach((g) => g.setAttribute("opacity", "0.62"));
-  copy.querySelectorAll(".callout text").forEach((t) => t.setAttribute("style", "fill:#aebbc7;font:12px sans-serif;text-anchor:middle"));
+  copy.querySelectorAll(".callout text").forEach((t) => t.setAttribute("style", "fill:#fff;font:12px sans-serif;text-anchor:middle;stroke:#0b1015;stroke-width:3;paint-order:stroke"));
   copy.querySelectorAll<SVGTextElement>(".ink").forEach((t) => { t.setAttribute("style", `fill:${t.style.fill || "#fff"};font:600 ${t.classList.contains("big") ? 20 : 14}px sans-serif;text-anchor:middle;stroke:#0b1015;stroke-width:4;paint-order:stroke`); });
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
   copy.setAttribute("width", "1200"); copy.setAttribute("height", "1200");
@@ -265,7 +264,7 @@ async function picture(svg: SVGSVGElement, title: string, note: string): Promise
   g.font = "26px sans-serif";
   const lines = note.split("\n").flatMap((p) => { const out = [""]; for (const w of p.split(" ")) { const t = `${out.at(-1)} ${w}`.trim(); if (g.measureText(t).width > 1120) out.push(w); else out[out.length - 1] = t; } return out; }).slice(0, 14);
   canvas.width = 1200; canvas.height = 1290 + lines.length * 36 + (note ? 30 : 0);
-  g.fillStyle = "#0e141a"; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.fillStyle = getComputedStyle(document.documentElement).backgroundColor; g.fillRect(0, 0, canvas.width, canvas.height);
   g.fillStyle = "#fff"; g.font = "600 38px sans-serif"; g.fillText(title, 40, 58);
   g.drawImage(img, 0, 80, 1200, 1200);
   g.font = "26px sans-serif"; g.fillStyle = "#d5dee6";

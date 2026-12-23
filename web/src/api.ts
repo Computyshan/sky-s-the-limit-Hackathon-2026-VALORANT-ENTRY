@@ -4,8 +4,9 @@ export type Rate = { k: number; n: number; pct: number | null };
 export type Strength = "strong" | "fair" | "thin";
 export type Count = { id: string; n: number };
 export type Look = { name: string; img: string | null };
-export type Agent = { name: string; role: string; img: string; abilities: Record<string, Look> };
-export type GameMap = { name: string; img: string; banner?: string; zones: { name: string; uv: [number, number] }[] };
+export type Agent = { name: string; role: string; img: string; portrait?: string; abilities: Record<string, Look> };
+/** `scene` is the map's painting, `floor` its plan in the map's own colour, and `hue` that colour. All three come from pipeline/assets.py. */
+export type GameMap = { name: string; img: string; banner?: string; scene?: string; floor?: string; hue?: number; zones: { name: string; uv: [number, number] }[] };
 export type Team = { id: string; name: string; maps: number; last: string; circuit: string; logo?: string | null };
 export type Meta = {
   teams: Team[]; maps: Record<string, GameMap>; agents: Record<string, Agent>; classes: Record<string, string>; totals: { maps: number; rounds: number };

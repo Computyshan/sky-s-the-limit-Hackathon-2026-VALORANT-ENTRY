@@ -62,7 +62,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
             const id = `${a.agent}|${a.ability}`, busiest = a.places[0];
             return (
               <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => go({ pick: a === open ? "" : id })}
-                lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={who(a)} rate={a.used}>
+                lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={who(a)} rate={a.used} art={meta.agents[a.agent]?.portrait}>
                 {!a.places.length ? <p className="note tight">Used in {a.used.k} rounds, never twice from the same place.</p> : <>
                   <ul className="places">{a.places.map((s) => (
                     <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
