@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Spot, type Utility, useApi } from "./api";
 import MapStage from "./MapStage";
+import { crosses, gapsOf } from "./gaps";
 import type { Screen } from "./Scout";
+import { useWalls } from "./sight";
 import { AddToPlan, Evidence, HeatKey, HeatLayer, NotExact, pct, Pin, Row, Segments, SIDES, Status, Wall } from "./ui";
 
 /** Utility used after the plant has its own entry. Key habits leaves it out, so the two screens count the same rounds. */
@@ -16,6 +18,8 @@ const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined
 export default function UtilityView({ meta, route, go, scope, send, self }: Screen) {
   const [lit, light] = useState<string>();
   const [all, setAll] = useState(false);
+  /** Whether every wall from the open place is on the map, or only the usual one. */
+  const [every, showEvery] = useState(false);
   const cls = route.cls || "placeable";
   const query = { ...scope, player: route.player, agent: route.agent, place: route.place, phase: route.phase, cls: cls === "all" ? "" : cls };
   const { data, error, loading, retry } = useApi<Utility>("utility", query);
@@ -30,7 +34,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const attack = route.side === "attacker";
   const show = route.show === "plants" && !attack ? "" : route.show;
   const pins = useMemo(() => (show ? [] : open ? open.places : list.flatMap((a) => a.places.slice(0, 1))), [show, open, list]);
-  const avoid = useMemo(() => [...pins.map((s): [number, number] => [s.u, s.v]), ...(spot?.wall?.setups ?? []).map((w): [number, number] => [w.line[2], w.line[3]])], [pins, spot]);
+  const avoid = useMemo(() => [...pins.map((s): [number, number] => [s.u, s.v]), ...(every ? spot?.wall?.setups ?? [] : []).map((w): [number, number] => [w.line[2], w.line[3]])], [pins, spot, every]);
   const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
   const heat = open ? one.data?.heat : data?.heat;
   const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
@@ -78,15 +82,22 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
     const [x1, y1, x2, y2] = w.line;
     send({ ...s, u: x1, v: y1, aim: Math.round((Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI) }, `${who(s)} ${s.name} from ${s.zone} toward ${w.toward}: ${w.n} of the ${s.wall!.of} walls from there.`);
   };
-  const once = spot?.wall ? spot.wall.of - spot.wall.setups.reduce((n, w) => n + w.n, 0) : 0;
+  const wall = spot?.wall?.setups[setup];
+  // Ones they tried a single time only make the list longer, until the coach asks for all of them.
+  const once = spot?.wall?.setups.filter((w, i) => i && w.n === 1).length ?? 0;
+  const plan = useWalls(meta.maps[route.map].img, !!wall);
+  const gaps = useMemo(() => (plan && wall ? gapsOf(plan, meta.maps[route.map], wall.line) : []), [plan, wall, meta, route.map]);
+  const cuts = useMemo(() => (plan && wall ? crosses(plan, meta.maps[route.map], wall.line) : []), [plan, wall, meta, route.map]);
+  /** In how many of its throws there is a gap at that end too. */
+  const ends = useMemo(() => (plan && wall ? wall.throws.map((t) => gapsOf(plan, meta.maps[route.map], t).map((g) => g.end)) : []), [plan, wall, meta, route.map]);
   return (
     <div className="work">
       <MapStage map={meta.maps[route.map]} under={show === "heat" && heat && <HeatLayer heat={heat} />} avoid={avoid} tagged={[spot?.zone, raised?.zone]} focus={data && (!show && spot ? [spot.u, spot.v] : null)}
-        place={route.place} onPlace={show === "plants" ? undefined : (place) => go({ place: place === route.place ? "" : place, pick: "" })}
+        place={route.place}
         toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} /><NotExact of={drawn} heat={show === "heat"} /></>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
-        {!show && <Wall of={spot} setup={setup} every />}
+        {!show && <Wall of={spot} setup={setup} every={every} gaps={gaps} />}
         {raised !== spot && <Wall of={raised} />}
         {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: cast(spot, spot.zone) })}
@@ -120,12 +131,21 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                   {spot && a === open && <>
                     <p className="note tight">{a.places.length > 1 ? <><i className="spotdot" />Dots on the map are the other places. Point at one to see it.</> : `The only place ${self ? "we" : "they"} used it from more than once.`}</p>
                     {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
-                    {spot.wall && <>
+                    {spot.wall && wall && <>
                       <h3>{spot.wall.setups.length > 1 ? `${spot.wall.setups.length} different walls from ${spot.zone}` : `The wall from ${spot.zone}`}</h3>
-                      <ul className="places">{spot.wall.setups.map((w, i) => (
-                        <li key={i}><button aria-pressed={i === setup} onClick={() => choose([spot.id, i])}><b>Toward {w.toward}</b><small>{w.n} of {spot.wall!.of}</small><strong>{Math.round((100 * w.n) / spot.wall!.of)}%</strong></button></li>
+                      {spot.wall.setups.length > 1 && <button className="wide" aria-pressed={every} onClick={() => showEvery(!every)}>{every ? "Show only the usual wall" : `Show all ${spot.wall.setups.length} walls on the map`}</button>}
+                      <ul className="places">{spot.wall.setups.map((w, i) => (!i || every || w.n > 1 || i === setup) && (
+                        <li key={i}><button aria-pressed={i === setup} onClick={() => choose([spot.id, i])}><b>Toward {w.toward}</b><small>{w.n} of {spot.wall!.of}{!i && spot.wall!.setups.length > 1 && ", the usual one"}</small><strong>{Math.round((100 * w.n) / spot.wall!.of)}%</strong></button></li>
                       ))}</ul>
-                      <p className="note tight">{spot.wall.setups.length > 1 && "The thick line is the chosen wall, and dashed lines are others they use. "}Drawn at the full 60 m. It goes through walls.{once > 0 && ` ${once} more ${once === 1 ? "round" : "rounds"} had a wall aimed in a way they didn't repeat.`}</p>
+                      {!every && once > 0 && <p className="note tight">{once} more {once === 1 ? "wall was" : "walls were"} only used once.</p>}
+                      {!!cuts.length && <p className="note tight"><b>Runs through</b> {cuts.join(", ")}.</p>}
+                      {plan && <>
+                        <h3>Gaps in this wall</h3>
+                        {gaps.length ? <ul className="gaps">{gaps.map((g) => { const k = ends.filter((e) => e.includes(g.end)).length; return (
+                          <li key={g.end}><b>About {Math.round(g.metres)} m open {g.end === "far" ? "past the far end" : "behind where it starts"}, at {g.zone}.</b> Either team can walk or look around the wall there. {k === wall.throws.length ? "It was open every time." : `Open in ${k} of ${wall.throws.length} throws.`}</li>
+                        ); })}</ul> : <p className="note tight">None at the ends: both close against a wall of the map.</p>}
+                      </>}
+                      <p className="note tight">Drawn at the full 60 m, and it goes through walls. The shaded area is where most throws ran. Gaps are measured on the floor plan, which has no heights: from high ground, players may also see over the wall, which is about 4 m tall.</p>
                     </>}
                     <dl>
                       <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>

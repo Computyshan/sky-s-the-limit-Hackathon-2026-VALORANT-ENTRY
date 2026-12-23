@@ -36,7 +36,7 @@ export default function Insights({ meta, route, go, scope, send, us }: Screen & 
         <p><b>{picked + 1}. {card.title}</b><br />{pct(card.rate)} of rounds, other teams {card.others}%. {card.answer}</p>
         <button onClick={() => step(1)} aria-label="Next habit">→</button>
       </>}>
-        <Wall of={card?.spot} every />
+        <Wall of={card?.spot} />
         {raised !== card && <Wall of={raised?.spot} />}
         {card?.pins.slice(1).map((s) => <Pin key={s.name} u={s.u} v={s.v} img={s.img} aim={s.aim} loose={!s.exact} tag={s.name} size={13} />)}
         {cards.map((c, i) => pin(c.id, c, { dim: !!card && c !== card, label: `${i + 1}. ${c.title}`, onClick: () => open(c.id), onHover: (on: boolean) => light(on ? c.id : undefined) }))}

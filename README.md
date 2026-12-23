@@ -6,7 +6,7 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
 2. **Pick a map:** every map they played, most played first, with the date they last played it. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
 3. **Read the analysis:** one team on one map, on defense or on attack.
    - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last
-   - **Utility:** each ability and the places it is used from, as spots or a heatmap, with placeable utility first. Click a place name on the map to see only what they use there
+   - **Utility:** each ability and the places it is used from, as spots or a heatmap, with placeable utility first. Viper's walls are drawn too, with every way a team aims them and the gaps they leave
    - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
    - **Stats:** results, agents and players, next to our own numbers
    - **Plan board:** draw a plan step by step, add notes, and save it as an image or file

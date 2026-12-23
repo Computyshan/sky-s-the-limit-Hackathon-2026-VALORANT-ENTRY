@@ -43,9 +43,9 @@ const hold = (m: readonly [number, number], p: readonly [number, number], zoom: 
   return { x: clamp(m[0] - dx / zoom, 0, 1000), y: clamp(m[1] - dy / zoom, 0, 1000), zoom, rot };
 };
 
-export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged = [], focus, place, onPlace, edit, cursor, full: fullTarget, handle }: {
+export default function MapStage({ map, under, children, toolbar, caption, avoid = NONE, tagged = [], focus, place, edit, cursor, full: fullTarget, handle }: {
   map: GameMap; under?: ReactNode; children?: ReactNode; toolbar?: ReactNode; caption?: ReactNode; avoid?: [number, number][]; /** Places already named by a pin. */ tagged?: (string | undefined)[];
-  /** The open pin, null when none is, undefined while that isn't known yet. When it changes and is out of sight, the map moves to it. */ focus?: [number, number] | null; /** Makes place names clickable. */ onPlace?: (name: string) => void; place?: string;
+  /** The open pin, null when none is, undefined while that isn't known yet. When it changes and is out of sight, the map moves to it. */ focus?: [number, number] | null; /** The place that is filtered on, marked by its name. */ place?: string;
   edit?: Edit; cursor?: string; full?: RefObject<HTMLElement | null>; handle?: RefObject<StageHandle | null>;
 }) {
   const shared = useContext(SharedViews)!;
@@ -203,8 +203,8 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
           {under}
           <Lens.Provider value={lens}>
             {names.map((z) => (z.name === place || !tagged.includes(z.name)) && (
-              <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={`callout ${z.name.endsWith(" Site") ? "site" : ""} ${onPlace ? "hit" : ""} ${z.name === place ? "on" : ""}`} onClick={onPlace && (() => onPlace(z.name))}>
-                {onPlace && <><title>{z.name === place ? "Show every place" : `Show only ${z.name}`}</title><rect x={-z.name.length * 3.6 - 8} y="-12" width={z.name.length * 7.2 + 16} height="24" rx="5" /></>}<text dy="4">{z.name}</text>
+              <At key={z.name + z.uv[0]} u={z.uv[0]} v={z.uv[1]} className={`callout ${z.name.endsWith(" Site") ? "site" : ""} ${z.name === place ? "on" : ""}`}>
+                {z.name === place && <rect x={-z.name.length * 3.6 - 8} y="-12" width={z.name.length * 7.2 + 16} height="24" rx="5" />}<text dy="4">{z.name}</text>
               </At>
             ))}
             {children}

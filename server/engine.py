@@ -173,22 +173,29 @@ def spot(store, map_, casts, rounds):
 
 def wall(store, map_, casts):
     """The different walls placed from here, the usual one first. One place can hide several: the same corner, aimed another way.
-    The same setup means it started within 4 m and would end within 10 m. Ones used only once are left out of `setups` but not of `of`."""
+    Nobody throws it exactly the same twice, so first the throws that end within 10 m of each other make a setup, and then
+    every throw joins the nearest setup it is within 15 m of. `line` is the most typical throw."""
     long = WALLS.get(casts[0]["ability"])
     if not long:
         return None
     left = [(c, (c["x"], c["y"]), (c["x"] + long * math.cos(math.radians(c["yaw"])), c["y"] + long * math.sin(math.radians(c["yaw"])))) for c in casts]
-    setups, usual = [], None
+    every, middles = list(left), []
+    apart = lambda a, b: math.dist(a[2], b[2]) if math.dist(a[1], b[1]) <= SPOT else math.inf
     while left:
-        alike = [[b for b in left if math.dist(a[1], b[1]) <= SPOT and math.dist(a[2], b[2]) <= 10] for a in left]
+        alike = [[b for b in left if apart(a, b) <= 10] for a in left]
         best = max(range(len(left)), key=lambda i: len(alike[i]))
-        cast, start, end = left[best]
-        usual = usual or cast
-        n = len({b[0]["round"] for b in alike[best]})
-        if n > 1 or not setups:
-            setups.append({"line": [*store.uv(map_, *start), *store.uv(map_, *end)], "n": n, "toward": store.zone(map_, round(end[0]), round(end[1]))})
+        # A few stray throws next to a setup belong to it, rather than being a setup of their own.
+        if not any(apart(left[best], m) <= 15 for m in middles):
+            middles.append(left[best])
         left = [b for b in left if b not in alike[best]]
-    return {"setups": setups, "of": len({c["round"] for c in casts}), "usual": usual}
+    members = [[] for _ in middles]
+    for t in every:
+        near = min(range(len(middles)), key=lambda i: apart(t, middles[i]))
+        members[near if apart(t, middles[near]) < math.inf else 0].append(t)
+    line = lambda t: [*store.uv(map_, *t[1]), *store.uv(map_, *t[2])]
+    found = sorted(zip(middles, members), key=lambda f: -len({t[0]["round"] for t in f[1]}))
+    return {"setups": [{"line": line(m), "n": len({t[0]["round"] for t in ts}), "toward": store.zone(map_, round(m[2][0]), round(m[2][1])), "throws": [line(t) for t in ts]} for m, ts in found if ts],
+            "of": len({c["round"] for c in casts}), "usual": found[0][0][0]}
 
 
 def heat(store, map_, points, size=2):

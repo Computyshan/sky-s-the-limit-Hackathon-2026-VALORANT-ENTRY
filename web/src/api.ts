@@ -15,7 +15,7 @@ export type Heat = { cells: [number, number, number][]; max: number; size: numbe
 /** `exact` is false when the position is only where the player stood: the utility itself ended up somewhere the data doesn't record. */
 export type Spot = {
   id: string; agent: string; ability: string; name: string; img: string | null; cls: string; exact: boolean; zone: string; x: number; y: number; u: number; v: number; aim: number | null;
-  /** Only for a wall whose place is known: each different way it was aimed, the usual one first. `line` is from u, v to u, v. */ wall?: { setups: { line: [number, number, number, number]; n: number; toward: string }[]; of: number } | null;
+  /** Only for a wall whose place is known: each different way it was aimed, the usual one first. `line` is the typical one, from u, v to u, v, and `throws` are all of them. */ wall?: { setups: { line: [number, number, number, number]; n: number; toward: string; throws: [number, number, number, number][] }[]; of: number } | null;
   used: Rate; strength: Strength; maps: number; players: { name: string; n: number }[]; when: Count[]; won: Rate; wonWithout: Rate;
 };
 export type Utility = {
