@@ -1,6 +1,6 @@
 /** How much ground each ability covers, in metres, so the plan board can draw it at the map's own scale.
  * Sizes are from the ability pages on the official wiki, https://wiki.playvalorant.com, read on 2026-12-24. Check them after a balance patch.
- * Not listed: flashes, drones, healing and movement, which have no set area, and Slow Orb and Contingency, whose size isn't given there. */
+ * Not listed: drones, healing and movement, which have no set area, and Slow Orb and Contingency, whose size isn't given there. */
 export type Area = (
   | { kind: "circle"; r: number; /** Full damage inside this. */ inner?: number }
   | { kind: "cone"; r: number; angle: number }
@@ -8,15 +8,20 @@ export type Area = (
   | { kind: "box"; from: number; to: number; wide: number; min?: number }
   /** Four walls in a cross. */
   | { kind: "cross"; r: number }
+  /** Everything in line of sight, up to `r` if there is a limit. What it does to whoever looks at it is `does`. */
+  | { kind: "sight"; r?: number; does: string }
 ) & { /** Starts at the player. The match data records where the player stood, so only these are right for a habit without moving it. */ self?: boolean };
 
 const circle = (r: number, inner?: number): Area => ({ kind: "circle", r, inner });
 const box = (from: number, to: number, wide: number, min?: number): Area => ({ kind: "box", from, to, wide, min });
 const self = (a: Area): Area => ({ ...a, self: true });
+const FLASH: Area = { kind: "sight", does: "flashed" };
 /** Walls and wires, which are too thin to have a width worth measuring. */
 const THIN = 0.5;
 
 const AREAS: Record<string, Area> = {
+  curveball: FLASH, flashpoint: FLASH, guidinglight: FLASH, flashdrive: FLASH, blindside: FLASH, flashbulb: FLASH, arcrose: FLASH, fakeout: FLASH,
+  leer: { kind: "sight", does: "nearsighted" }, dizzy: { kind: "sight", r: 45, does: "blinded" },
   novapulse: circle(4.75), nebula: circle(4.75), gravitywell: circle(4.75), cosmicdivide: box(-150, 150, THIN),
   faultline: self(box(8, 64, 8, 8)), aftershock: box(0, 10, 6), rollingthunder: self(box(8, 40, 18)),
   stimbeacon: circle(6), incendiary: circle(4.5), skysmoke: circle(4.15), orbitalstrike: circle(9),
@@ -51,9 +56,9 @@ const slug = (id: string) => id.toLowerCase().replace(/[^a-z0-9]/g, "");
 /** Takes the ids of the match data ("nebula-dissipate") as well as our own ("nebula"). */
 export const areaOf = (ability?: string): Area | undefined => { const id = slug(ability ?? ""); return AREAS[id === "nebuladissipate" ? "nebula" : id]; };
 /** Whether turning it changes what it covers. */
-export const turns = (a?: Area) => !!a && a.kind !== "circle";
+export const turns = (a?: Area) => !!a && a.kind !== "circle" && a.kind !== "sight";
 /** Used twice a round or more, and without an area to adjust, so the next one is most likely the same again. From the same wiki pages. */
-const REPEATS = new Set(["curveball", "devour", "dismiss", "flashdrive", "flashpoint", "gatecrash", "guidinglight", "leer", "prowler", "shroudedstep", "sloworb"]);
+const REPEATS = new Set(["devour", "dismiss", "gatecrash", "prowler", "shroudedstep", "sloworb"]);
 export const repeats = (ability: string) => REPEATS.has(slug(ability));
 /** Our own ids have no dashes, the match data's do. Used for plans saved before habits were marked. */
 export const isHabit = (ability: string) => ability !== slug(ability);
@@ -63,6 +68,7 @@ export function sizeOf(a: Area, len?: number) {
   if (a.kind === "circle") return `${+a.r.toFixed(2)} m radius`;
   if (a.kind === "cone") return `${a.angle}° cone, ${m(a.r)} long`;
   if (a.kind === "cross") return `Four walls, ${m(a.r)} each`;
+  if (a.kind === "sight") return a.r ? `line of sight, up to ${m(a.r)}` : "line of sight";
   if (a.to - a.from > 200) return "Crosses the whole map";
   const long = len ?? a.to - a.from;
   return a.wide <= 1 ? `${m(long)} long` : a.from < 0 && a.wide > long ? `${m(a.wide)} wide` : `${m(long)} long, ${m(a.wide)} wide`;
