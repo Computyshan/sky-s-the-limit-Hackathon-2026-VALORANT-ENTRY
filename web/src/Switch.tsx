@@ -1,8 +1,10 @@
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useContext, useState } from "react";
 import type { Go, Route } from "./App";
 import { type Meta, type Report, type Team, useApi } from "./api";
+import Carousel from "./Carousel";
+import { Ways } from "./Nav";
 import { league, plain, region, LEAGUES } from "./TeamSelect";
-import { day, Popover, Status, TeamLogo } from "./ui";
+import { Caret, day, Popover, Status, TeamLogo } from "./ui";
 
 const FOUND = 8;
 
@@ -15,10 +17,10 @@ function keys(e: KeyboardEvent<HTMLElement>) {
 }
 
 /** Another team, on the screen the coach is already looking at. */
-export function TeamSwitch({ meta, team, pick, home, children }: { meta: Meta; team: Team; pick: (t: Team) => void; home: () => void; children: ReactNode }) {
-  return <Popover name="Change team" button={children}>{(close) => <Teams meta={meta} team={team} pick={(t) => { close(); pick(t); }} home={home} />}</Popover>;
+export function TeamSwitch({ meta, team, pick, children }: { meta: Meta; team: Team; pick: (t: Team) => void; children: ReactNode }) {
+  return <Popover name="Change team" button={children}>{(close) => <Teams meta={meta} team={team} pick={(t) => { close(); pick(t); }} />}</Popover>;
 }
-function Teams({ meta, team, pick, home }: { meta: Meta; team: Team; pick: (t: Team) => void; home: () => void }) {
+function Teams({ meta, team, pick }: { meta: Meta; team: Team; pick: (t: Team) => void }) {
   const [text, setText] = useState("");
   const q = plain(text.trim());
   const rest = meta.teams.filter((t) => t !== team);
@@ -32,29 +34,25 @@ function Teams({ meta, team, pick, home }: { meta: Meta; team: Team; pick: (t: T
         <li key={t.id}><button onClick={() => pick(t)}><TeamLogo team={t} size={32} /><span><b>{t.name}</b>{q && <small>{LEAGUES.find(([id]) => id === league(t))![1]} {region(t)}</small>}</span></button></li>
       ))}</ul>
       {!shown.length && <p className="note">No team matches “{text}”.</p>}
-      <button className="link" onClick={home}>See all teams</button>
+      <button className="link" onClick={useContext(Ways).teams}>See all teams</button>
     </div>
   );
 }
 
-/** Another map, with how often they played it. */
+/** Another map, picked from a row of posters. */
 export function MapSwitch({ meta, route, go, children }: { meta: Meta; route: Route; go: Go; children: ReactNode }) {
-  return <Popover name="Change map" button={children}>{(close) => <Maps meta={meta} route={route} go={go} close={close} />}</Popover>;
-}
-function Maps({ meta, route, go, close }: { meta: Meta; route: Route; go: Go; close: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div onKeyDown={keys}>
-      <MapList meta={meta} route={route} pick={(map) => { close(); go(onMap(map), true); }}>
-        <button className="link" onClick={() => go({ ...onMap(""), tab: "" }, true)}>All maps and match summary</button>
-      </MapList>
+    <div className="pop">
+      <button className="popbtn mapbtn" aria-expanded={open} aria-haspopup="dialog" title="Change map" onClick={() => setOpen(true)}>{children}<Caret /></button>
+      {open && <Carousel meta={meta} route={route} go={go} close={() => setOpen(false)} />}
     </div>
   );
 }
 /** What a new map keeps and what it can't: places and lineups belong to the old one. */
 export const onMap = (map: string): Partial<Route> => ({ map, comp: "", place: "", pick: "", habit: "", zone: "" });
 
-/** `children` go under the list, and wait for it: a link that is already there would move away as the maps come in. */
-export function MapList({ meta, route, pick, children }: { meta: Meta; route: Route; pick: (map: string) => void; children?: ReactNode }) {
+export function MapList({ meta, route, pick }: { meta: Meta; route: Route; pick: (map: string) => void }) {
   const { team, event, patch, since, until } = route;
   const { data, error, loading, retry } = useApi<Report>("report", { team, event, patch, since, until });
   return <>
@@ -64,6 +62,5 @@ export function MapList({ meta, route, pick, children }: { meta: Meta; route: Ro
         <img src={meta.maps[m.map].banner ?? meta.maps[m.map].img} alt="" /><span><b>{meta.maps[m.map].name}</b><small>Last played {day(m.last)}</small></span><strong>{m.played}<small>{m.played === 1 ? "time" : "times"}</small></strong>
       </button></li>
     ))}</ul>
-    {(data || error) && children}
   </>;
 }

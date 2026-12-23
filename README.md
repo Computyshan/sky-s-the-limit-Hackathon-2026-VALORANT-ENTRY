@@ -2,7 +2,7 @@
 
 Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
 
-1. **Pick a team:** an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
+1. **Pick a team** from the home page: an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
 2. **Pick a map:** every map they played, most played first, with the date they last played it. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
 3. **Read the analysis:** one team on one map, on defense or on attack.
    - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last
@@ -11,7 +11,7 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
    - **Stats:** results, agents and players, next to our own numbers
    - **Plan board:** draw a plan step by step, add, rename, move or remove steps, see the ground each ability covers at true size and what a recon or flash can see from its height, add notes, and save it as an image or file. Press `?` for the keyboard shortcuts
 
-**Finding your way:** the team and map in the header are menus, so you can switch either one and stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
+**Finding your way:** every screen has a home button, and **All teams** takes you back to the team you came from, in its place among the others. Click the team in the header to switch to another one, or the map to open a row of map posters: move with the arrows, the wheel or a swipe, and open the middle one with a click or Enter. Either way you stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
 
 **Colors:** red is what they do, blue is us and our answer, and white marks what is switched on. Everything else takes the color of the map you are on, so you can tell at a glance which one it is. In a list, the bar under a habit is how often they do it, and the white mark is how often other teams do.
 
