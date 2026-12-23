@@ -125,6 +125,8 @@ nav button:focus-visible { outline-offset: -4px; } nav button[aria-current]:focu
 .popbox.end { left: auto; right: 0; display: grid; gap: 14px; } .popbox.end > .period { display: none; }
 .popbox input[type="search"] { width: 100%; margin-bottom: 10px; }
 .popbox .chips { margin: 0; gap: 6px; } .popbox .chips .icon { padding: 3px; line-height: 0; }
+/* The way out of a long list stays in view under it. */
+.popbox > div > .link { display: block; position: sticky; bottom: -16px; width: 100%; margin: 8px 0 -16px; padding: 10px 0 14px; text-align: left; background: var(--panel); }
 .options { display: grid; gap: 3px; }
 .options button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 10px 6px 6px; text-align: left; background: none; border-color: transparent; }
 .options button:hover:not(:disabled) { background: var(--raise); border-color: transparent; }
