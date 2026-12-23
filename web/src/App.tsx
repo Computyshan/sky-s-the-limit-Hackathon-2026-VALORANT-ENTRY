@@ -24,7 +24,7 @@ const women = (t: Team) => t.circuit.startsWith("Game Changers");
 
 export default function App() {
   const { data: meta, error } = useApi<Meta>("meta", {});
-  if (error) return <p className="status page" role="alert">{error}. Start the server, then reload this page.</p>;
+  if (error) return <p className="status page" role="alert">{error}, then reload this page.</p>;
   return meta ? <Steps meta={meta} /> : <p className="status page">Loading teams…</p>;
 }
 

@@ -15,13 +15,13 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
 
 ## Run it
 
-Needs Python 3.14+, [uv](https://docs.astral.sh/uv/) and Node 22+. Clone the [hackathon data](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter) next to this folder, or set `STL_DATA_DIR`.
+Needs [uv](https://docs.astral.sh/uv/), which gets Python 3.14 if you don't have it, and Node 22.12+. Clone the [hackathon data](https://github.com/cloud9esports/stl-hackathon-2026-grid-starter) (about 3 GB) next to this folder, or set `STL_DATA_DIR`.
 
 ```bash
 uv sync
 uv run python pipeline/assets.py     # map and ability images, map calibration
 uv run python pipeline/logos.py      # team logos, about 5 minutes. Optional
-uv run python pipeline/extract.py    # about 10 minutes on 12 cores, 80 MB
+uv run python pipeline/extract.py    # about 7 minutes on 12 cores, 90 MB
 uv run python pipeline/baseline.py   # what is normal for all teams
 uv run python pipeline/backtest.py   # do habits last into later matches?
 cd web && npm install && npm run build && cd ..

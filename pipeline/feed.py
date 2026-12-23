@@ -3,6 +3,7 @@ import csv
 import json
 import os
 import pathlib
+import sys
 from compression import zstd
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -11,6 +12,8 @@ OUT = ROOT / "data"          # git-ignored extracts
 
 
 def table(name):
+    if not (DATA_DIR / name).exists():
+        sys.exit(f"Can't find the hackathon data in {DATA_DIR}. Clone it there, or set STL_DATA_DIR to its folder.")
     with open(DATA_DIR / name, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 

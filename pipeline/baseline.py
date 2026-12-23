@@ -9,7 +9,7 @@ from feed import OUT, ROOT
 
 sys.path.insert(0, str(ROOT))
 from server import habits  # noqa: E402
-from server.store import Store  # noqa: E402
+from server.store import Store, missing  # noqa: E402
 
 PARTS = 8
 
@@ -20,6 +20,8 @@ def part(i):
 
 
 if __name__ == "__main__":
+    if problem := missing(need=("riot.json", "index.json", "space.json")):
+        sys.exit(problem + " first.")
     out = {}
     with ProcessPoolExecutor(PARTS) as pool:
         for some in pool.map(part, range(PARTS)):

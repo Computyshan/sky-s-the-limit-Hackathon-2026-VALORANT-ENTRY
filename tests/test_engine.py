@@ -6,7 +6,7 @@ import pytest
 
 from server import engine, habits, insights, summary
 from server.engine import Filters
-from server.store import Store
+from server.store import Store, missing
 
 ZONES = [{"name": "A Site", "area": "A", "x": 10, "y": 10}, {"name": "B Site", "area": "B", "x": 90, "y": 90}, {"name": "A Main", "area": "A", "x": 30, "y": 10}]
 
@@ -181,3 +181,13 @@ def test_never_says_to_break_what_cannot_be_broken(store):
     assert answer("trapwire") == "Break it before you go in: Shock Bolt (Sova, in 2 of our 2 maps here)."
     assert answer("trapwire", us="nobody") == "Bait it or shoot it before you go in."   # no matches of ours: claim nothing about our agents
     assert all("reak it" not in answer(a) and "A Main" in answer(a) for a in ("shear", "arc-rose", "cyber-cage"))
+
+
+def test_missing_data_names_the_next_step(store):
+    folder = store.data
+    assert "pipeline/baseline.py" in missing(folder)
+    assert missing(folder, need=("riot.json", "index.json", "space.json")) is None
+    (folder / "baseline.json").write_text("{}")
+    assert missing(folder) is None
+    (folder / "index.json").unlink()
+    assert "pipeline/extract.py" in missing(folder)

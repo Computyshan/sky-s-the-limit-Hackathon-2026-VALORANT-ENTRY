@@ -9,6 +9,16 @@ from functools import lru_cache
 DATA = pathlib.Path(__file__).resolve().parent.parent / "data"
 
 
+# What the app can't run without, in the order the README builds it. Without the baseline no habit would ever show.
+STEPS = {"riot.json": "assets", "index.json": "extract", "space.json": "extract", "baseline.json": "baseline"}
+
+
+def missing(data=DATA, need=tuple(STEPS)):
+    """The setup step to run next, as a sentence without its full stop. None when everything is there."""
+    step = next((STEPS[name] for name in need if not (data / name).exists()), None)
+    return step and f'The match data isn\'t ready. Run "uv run python pipeline/{step}.py"'
+
+
 def slug(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 

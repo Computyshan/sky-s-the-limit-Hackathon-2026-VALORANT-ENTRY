@@ -13,7 +13,7 @@ from feed import OUT, ROOT
 
 sys.path.insert(0, str(ROOT))
 from server import habits  # noqa: E402
-from server.store import Store  # noqa: E402
+from server.store import Store, missing  # noqa: E402
 
 PARTS, CLEAR = 8, 0.10
 
@@ -58,6 +58,8 @@ def lineups(store):
 
 
 if __name__ == "__main__":
+    if problem := missing():
+        sys.exit(problem + " first.")
     with ProcessPoolExecutor(PARTS) as pool:
         parts = list(pool.map(part, range(PARTS)))
     found, simple = [r for f, _ in parts for r in f], [r for _, s in parts for r in s]

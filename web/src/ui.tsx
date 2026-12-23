@@ -123,7 +123,7 @@ export function More({ name, children }: { name: string; children: ReactNode }) 
 }
 
 export function Status({ loading, error, empty }: { loading: boolean; error?: string; empty?: ReactNode }) {
-  if (error) return <p className="status bad" role="alert">{error}. Check that the server is running, then change a filter to retry.</p>;
+  if (error) return <p className="status bad" role="alert">{error}, then change a filter to retry.</p>;
   if (loading) return <p className="status">Counting rounds…</p>;
   return empty ? <div className="status">{empty}</div> : null;
 }

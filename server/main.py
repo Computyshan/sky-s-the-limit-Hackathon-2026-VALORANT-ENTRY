@@ -4,11 +4,12 @@ from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import engine, insights as cards, summary as sheet
 from .abilities import CLASS_NAMES
-from .store import Store
+from .store import Store, missing
 
 app = FastAPI(title="C9 VALORANT scouting")
 app.add_middleware(GZipMiddleware)
@@ -17,6 +18,8 @@ DIST = pathlib.Path(__file__).resolve().parent.parent / "web" / "dist"
 
 @lru_cache(1)
 def store():
+    if problem := missing():
+        raise HTTPException(503, problem)   # not cached, so it works as soon as the step is done
     return Store()
 
 
@@ -77,3 +80,7 @@ def summary(team: str, us: str = "", since: str = "", until: str = ""):
 
 if DIST.exists():
     app.mount("/", StaticFiles(directory=DIST, html=True))
+else:
+    @app.get("/")
+    def not_built():
+        return PlainTextResponse('The screens aren\'t built yet. Run "npm install" and "npm run build" in the web folder, then restart this server.', 503)

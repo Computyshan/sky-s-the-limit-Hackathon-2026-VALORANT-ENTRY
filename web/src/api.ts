@@ -56,9 +56,9 @@ export function useApi<T>(path: string, params: Record<string, string | undefine
     if (!url) return;
     const stop = new AbortController();
     fetch(url, { signal: stop.signal })
-      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? "The server didn't answer"))))
+      .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? "Something went wrong on the server. Look for the error where it runs"))))
       .then((data: T) => set({ url, data }))
-      .catch((e) => stop.signal.aborted || set({ url, error: e.message }));
+      .catch((e) => stop.signal.aborted || set({ url, error: e instanceof TypeError ? "The server didn't answer. Check that it's running" : e.message }));
     return () => stop.abort();
   }, [url]);
   // Keep showing the previous answer (dimmed) while a filter change loads.
