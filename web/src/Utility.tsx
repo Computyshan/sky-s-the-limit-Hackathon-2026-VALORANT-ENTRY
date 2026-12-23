@@ -28,7 +28,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const attack = route.side === "attacker";
   const show = route.show === "plants" && !attack ? "" : route.show;
   const pins = useMemo(() => (show ? [] : open ? open.places : list.flatMap((a) => a.places.slice(0, 1))), [show, open, list]);
-  const avoid = useMemo(() => pins.map((s): [number, number] => [s.u, s.v]), [pins]);
+  const avoid = useMemo(() => [...pins.map((s): [number, number] => [s.u, s.v]), ...(spot?.wall?.setups ?? []).map((w): [number, number] => [w.line[2], w.line[3]])], [pins, spot]);
   const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
   const heat = open ? one.data?.heat : data?.heat;
   const layers: [string, string][] = [["", "Spots"], ["heat", "Heatmap"], ...(attack ? [["plants", "Spike plants"] as [string, string]] : [])];
@@ -72,7 +72,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         toolbar={<><Segments label="Map layer" value={show} onChange={(show) => go({ show })} items={layers} /><NotExact of={drawn} heat={show === "heat"} /></>}
         caption={spot && <p><b>{who(spot)} {spot.name} from {spot.zone}</b><br />{spot.used.k} of {spot.used.n} rounds ({pct(spot.used)}), mostly {spot.players[0]?.name}</p>}>
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
-        {!show && <Wall of={spot} setup={setup} />}
+        {!show && <Wall of={spot} setup={setup} every />}
         {raised !== spot && <Wall of={raised} />}
         {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: from(spot, spot.zone) })}
@@ -109,7 +109,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
                       <ul className="places">{spot.wall.setups.map((w, i) => (
                         <li key={i}><button aria-pressed={i === setup} onClick={() => choose([spot.id, i])}><b>Toward {w.toward}</b><small>{w.n} of {spot.wall!.of}</small><strong>{Math.round((100 * w.n) / spot.wall!.of)}%</strong></button></li>
                       ))}</ul>
-                      <p className="note tight">The line on the map is the chosen wall at its full 60 m. It goes through walls.{once > 0 && ` ${once} more ${once === 1 ? "round" : "rounds"} had a wall aimed in a way they didn't repeat.`}</p>
+                      <p className="note tight">{spot.wall.setups.length > 1 && "The thick line is the chosen wall, and dashed lines are others they use. "}Drawn at the full 60 m. It goes through walls.{once > 0 && ` ${once} more ${once === 1 ? "round" : "rounds"} had a wall aimed in a way they didn't repeat.`}</p>
                     </>}
                     <dl>
                       <div><dt>Who</dt><dd>{spot.players.map((p) => `${p.name} (${p.n})`).join(", ")}</dd></div>

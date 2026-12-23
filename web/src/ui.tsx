@@ -199,12 +199,24 @@ export function Toasts() {
   return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
 }
 
-/** Where a wall runs: the usual setup unless another one is asked for. */
-export function Wall({ of, setup = 0 }: { of?: Pick<Spot, "wall"> | null; setup?: number }) {
-  const line = of?.wall?.setups[setup]?.line;
-  if (!line) return null;
-  const [x1, y1, x2, y2] = line.map((n) => n * 1000), at = { x1, y1, x2, y2 };
-  return <g className="wall"><line className="edge" {...at} /><line {...at} /></g>;
+/** How many walls from one place the map shows. The list has the rest. */
+const WALLS = 3;
+/** Where a wall runs. The usual setup stands out unless another one is asked for. `every` adds the other setups, thin and faded, with how often each is used. */
+export function Wall({ of, setup = 0, every }: { of?: Pick<Spot, "wall"> | null; setup?: number; every?: boolean }) {
+  if (!of?.wall?.setups[setup]) return null;
+  const { setups, of: all } = of.wall;
+  const shown = setups.map((w, i) => ({ ...w, i })).filter(({ i }) => i === setup || (every && i < WALLS));
+  // The highlighted one goes last, so it lies on top.
+  shown.sort((a, b) => Number(a.i === setup) - Number(b.i === setup));
+  return <g className="walls">{shown.map(({ line, n, i }) => {
+    const [x1, y1, x2, y2] = line.map((v) => v * 1000), at = { x1, y1, x2, y2 };
+    return (
+      <g key={i} className={i === setup ? "wall" : "wall rare"}>
+        <line className="edge" {...at} /><line {...at} />
+        {every && shown.length > 1 && <At u={line[2]} v={line[3]}><text className="share" x={x2 < x1 ? -10 : 10} dy="5" textAnchor={x2 < x1 ? "end" : "start"}>{Math.round((100 * n) / all)}%</text></At>}
+      </g>
+    );
+  })}</g>;
 }
 
 /** Sits on the map wherever the position isn't the utility's own, so nobody reads the player's position as the smoke's. */

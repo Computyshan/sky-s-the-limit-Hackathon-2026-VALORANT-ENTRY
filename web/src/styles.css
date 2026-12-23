@@ -249,6 +249,9 @@ dt { color: var(--mute); }
 .swatch { display: inline-block; width: 11px; height: 11px; background: var(--who); margin: 0 3px 0 10px; } .swatch:first-child { margin-left: 0; } .swatch.us { background: var(--us); }
 /* A wall: dark edges keep it readable on the floor. */
 .wall { pointer-events: none; } .wall line { stroke: var(--who); stroke-width: 6; stroke-linecap: round; } .wall .edge { stroke: #0b1420; stroke-width: 11; }
+/* The setups they use less often. */
+.wall.rare line { stroke-width: 3; opacity: .75; stroke-dasharray: 12 9; } .wall.rare .edge { stroke-width: 7; opacity: .5; stroke-dasharray: none; }
+.wall .share { fill: #fff; font-size: 17px; font-weight: 800; stroke: #0b1420; stroke-width: 4; paint-order: stroke; } .wall.rare .share { font-size: 13px; font-weight: 600; }
 .shot line { stroke: var(--who); stroke-width: 2; opacity: .8; } .shot circle { fill: var(--who); }
 .key { display: flex; align-items: center; gap: 3px; font-size: 14px; color: var(--mute); margin: 16px 0; }
 .key i { width: 22px; height: 12px; background: #fff; } .key span:first-child { margin-right: 5px; } .key span:last-child { margin-left: 5px; }
