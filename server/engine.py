@@ -207,7 +207,7 @@ def heat(store, map_, points, size=2):
     return {"cells": out, "max": max((c[2] for c in out), default=0), "size": abs(size * store.riot["maps"][map_]["xm"])}
 
 
-def utility(store, team, f, places=8):
+def utility(store, team, f):
     """Each ability, and the places it was used from in two or more rounds. Places are zones, counted the way key habits are."""
     found, rounds, plants = collect(store, team, f)
     groups = defaultdict(lambda: defaultdict(list))
@@ -218,7 +218,7 @@ def utility(store, team, f, places=8):
         k = len({c["round"] for g in zones.values() for c in g})
         if k < 2:
             continue
-        often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))[:places]
+        often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))
         abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "exact": ability in EXACT, "used": rate(k, sum(agent in r["agents"] for r in rounds)),
                           "places": [{**s, "id": f"{agent}|{ability}|{s['zone']}"} for s in (spot(store, f.map, g, rounds) for g in often)]})
     sites = Counter(store.site(f.map, p["x"], p["y"]) for p in plants)

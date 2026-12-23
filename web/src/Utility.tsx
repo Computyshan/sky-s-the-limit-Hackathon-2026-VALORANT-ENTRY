@@ -11,13 +11,16 @@ const TIMES: [string, string][] = [["", "Up to the plant"], ["Setup", "Before th
 const FIRST = 8;
 /** The list a coach goes back to, named after the type they had chosen. */
 const LISTS: Record<string, string> = { placeable: "Placeables", recon: "Recon", smoke: "Smokes", stall: "Stall & damage", flash: "Flashes", other: "Movement & other", all: "All utility" };
+/** With more pins than this on the map, only the most used ones keep their icon and the rest are dots. */
+const CROWD = 40;
 /** While one place is open the others are only dots, so the map shows one thing at a time. Pointing at a dot shows the rest of it. */
 const DOT = { dot: true, size: 10, img: undefined, by: undefined, aim: undefined, loose: false };
 
-/** One row per ability, with the places it is used from inside. The map shows the busiest place of each, or every place of the open one. */
+/** One row per ability, with the places it is used from inside. The map shows every place of all of them, or only those of the open one. */
 export default function UtilityView({ meta, route, go, scope, send, self }: Screen) {
   const [lit, light] = useState<string>();
   const [all, setAll] = useState(false);
+  const [further, showFurther] = useState(false);
   /** Whether every wall from the open place is on the map, or only the usual one. */
   const [every, showEvery] = useState(false);
   const cls = route.cls || "placeable";
@@ -33,7 +36,9 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
   const narrowed = [route.player, route.agent, route.place, route.event, route.patch, route.comp].some(Boolean);
   const attack = route.side === "attacker";
   const show = route.show === "plants" && !attack ? "" : route.show;
-  const pins = useMemo(() => (show ? [] : open ? open.places : list.flatMap((a) => a.places.slice(0, 1))), [show, open, list]);
+  const pins = useMemo(() => (show ? [] : (open ? [open] : data?.abilities ?? []).flatMap((a) => a.places).sort((a, b) => b.used.k - a.used.k)), [show, open, data]);
+  /** The place used in the most rounds of everything on the map. With a single pin there is nothing to compare. */
+  const top = pins.length > 1 ? pins[0] : undefined;
   const avoid = useMemo(() => [...pins.map((s): [number, number] => [s.u, s.v]), ...(every ? spot?.wall?.setups ?? [] : []).map((w): [number, number] => [w.line[2], w.line[3]])], [pins, spot, every]);
   const one = useApi<Utility>("utility", show === "heat" && open ? { ...query, agent: open.agent, ability: open.ability } : null);
   const heat = open ? one.data?.heat : data?.heat;
@@ -68,10 +73,11 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
     return () => removeEventListener("keydown", key);
   }, [closable]);
   const who = (s: { agent: string }) => meta.agents[s.agent]?.name ?? s.agent;
-  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.wall ? null : s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={12 + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} {...props} />;
+  const pin = (key: string, s: Spot, props: object) => <Pin key={key} u={s.u} v={s.v} img={s.img} aim={s.wall ? null : s.aim} loose={!s.exact} by={meta.agents[s.agent]?.img} size={(open ? 12 : 10) + 7 * Math.min(1, (s.used.pct ?? 0) / 60)} top={s === top} {...props} />;
   const drawn = show === "heat" ? (open ? [open] : data?.abilities ?? []) : pins;
   const cast = (s: Spot, text: string) => (s.exact ? text : `Cast from ${text}`);
   const raised = pins.find((s) => s.id === lit);
+  const same = (s: Spot) => s.agent === raised?.agent && s.ability === raised.ability;
   /** Which of the walls from the open place is drawn. Another place starts on its usual one again. */
   const [chosen, choose] = useState<[string, number]>(["", 0]);
   const setup = spot && chosen[0] === spot.id && spot.wall?.setups[chosen[1]] ? chosen[1] : 0;
@@ -99,7 +105,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
         {data && show === "plants" && data.plants.points.map(([u, v, won], i) => <circle key={i} className={won ? "plant won" : "plant"} cx={u * 1000} cy={v * 1000} r="8" />)}
         {!show && <Wall of={spot} setup={setup} every={every} gaps={gaps} />}
         {raised !== spot && <Wall of={raised} />}
-        {[...pins].reverse().map((s) => pin(s.id, s, { ...(spot && s !== spot && DOT), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
+        {pins.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => pin(s.id, s, { ...(spot && s !== spot && DOT), ...(!open && i >= CROWD && !same(s) && { ...DOT, size: 6 }), away: !open && !!raised && !same(s), label: `${who(s)} ${s.name}, ${s.zone}: ${s.used.k} of ${s.used.n} rounds`, onClick: () => pick(s.id), onHover: (on: boolean) => light(on ? s.id : undefined) }))}
         {!show && spot && pin("open", spot, { hot: true, tag: cast(spot, spot.zone) })}
         {raised && raised !== spot && pin("lit", raised, { lit: true, tag: open ? cast(raised, `${raised.zone} ${pct(raised.used)}`) : `${raised.name}, ${raised.exact ? "" : "cast from "}${raised.zone}` })}
       </MapStage>
@@ -122,12 +128,13 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
           <ol className="items">{(open ? [open] : list).map((a) => {
             const id = `${a.agent}|${a.ability}`, busiest = a.places[0];
             return (
-              <Row key={id} open={a === open} lit={!open && !!busiest && lit === busiest.id} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => (a === open ? close() : pick(id))}
-                lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={who(a)} rate={a.used} art={meta.agents[a.agent]?.portrait}>
+              <Row key={id} open={a === open} lit={!open && a.places.some((s) => s.id === lit)} onHover={(on) => light(on && !open ? busiest?.id : undefined)} onToggle={() => (a === open ? close() : pick(id))}
+                lead={a.img && <img src={a.img} alt="" width="26" height="26" />} title={a.name} note={!open && top?.agent === a.agent && top.ability === a.ability ? <>{who(a)}<mark>★ Most used: {top.zone}</mark></> : who(a)} rate={a.used} art={meta.agents[a.agent]?.portrait}>
                 {!a.places.length ? <p className="note tight">Used in {a.used.k} rounds, never twice from the same place.</p> : <>
-                  <ul className="places">{a.places.map((s) => (
-                    <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s.id)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}</small><strong>{pct(s.used)}</strong></button></li>
+                  <ul className="places">{a.places.slice(0, further || a.places.indexOf(spot!) >= FIRST ? undefined : FIRST).map((s) => (
+                    <li key={s.id}><button aria-pressed={s === spot} className={s.id === lit ? "lit" : ""} onClick={() => pick(s.id)} onPointerEnter={() => light(s.id)} onPointerLeave={() => light(undefined)}><b>{s.zone}</b><small>{s.used.k} of {s.used.n}{s === top && <mark>★ Most used</mark>}</small><strong>{pct(s.used)}</strong></button></li>
                   ))}</ul>
+                  {!further && a.places.length > FIRST && a.places.indexOf(spot!) < FIRST && <button className="wide" onClick={() => showFurther(true)}>Show {a.places.length - FIRST} more places</button>}
                   {spot && a === open && <>
                     <p className="note tight">{a.places.length > 1 ? <><i className="spotdot" />Dots on the map are the other places. Point at one to see it.</> : `The only place ${self ? "we" : "they"} used it from more than once.`}</p>
                     {!a.exact && <p className="notexact"><b>Not the actual location.</b> {a.name} was used from here. The match data doesn't record where it ends up.</p>}
@@ -159,7 +166,7 @@ export default function UtilityView({ meta, route, go, scope, send, self }: Scre
             );
           })}</ol>
           {!open && list.length < (data?.abilities.length ?? 0) && <button onClick={() => setAll(true)}>Show {data!.abilities.length - list.length} more</button>}
-          <p className="note">Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
+          <p className="note">{!open && top && "★ marks the place used in the most rounds in this view. "}{!open && pins.length > CROWD && `Dots are places outside the ${CROWD} most used: point at one, or at an ability in the list, to see what it is. `}{!open && !show && "Places used only once are left out. "}Percentages count rounds with that agent, up to the plant. Icons show where the player stood and faced. An ability icon means the utility is there too. An agent's face with a dashed ring means they used it from there, and it ended up somewhere else, which the match data doesn't record.</p>
         </>}
       </section>
     </div>
