@@ -49,10 +49,10 @@ export function Select({ label, value, onChange, items, all, name }: {
   );
 }
 
-export function Segments({ label, value, onChange, items }: { label: string; value: string; onChange: (v: string) => void; items: [string, string][] }) {
+export function Segments({ label, value, onChange, items }: { label: string; value: string; onChange: (v: string) => void; /** Id, name, and the key that picks it if there is one. */ items: [string, string, string?][] }) {
   return (
     <div className="segments" role="group" aria-label={label}>
-      {items.map(([id, name]) => <button key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{name}</button>)}
+      {items.map(([id, name, hint]) => <button key={id} title={hint && `${name} (${hint})`} aria-keyshortcuts={hint} aria-pressed={value === id} onClick={() => onChange(id)}>{name}</button>)}
     </div>
   );
 }

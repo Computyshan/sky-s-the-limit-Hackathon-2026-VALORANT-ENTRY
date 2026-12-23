@@ -28,9 +28,9 @@ export function At({ u, v, children, ...g }: { u: number; v: number; children: R
   return <g {...g}><g className="at" data-at={`${u * 1000},${v * 1000}`} style={{ transform: `translate(${u * 1000}px, ${v * 1000}px) rotate(${-rot}deg) scale(${px * zoom ** -0.8})` }}>{children}</g></g>;
 }
 
-export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void };
-/** `showAll` zooms out to the whole map, without turning it, and returns a way back. */
-export type StageHandle = { svg: SVGSVGElement; showAll: () => () => void };
+export type Edit = { down: (u: number, v: number, e: React.PointerEvent) => boolean; move: (u: number, v: number) => void; up: () => void; cancel: () => void; /** A right click that didn't turn the map. */ right: (on: Element) => void };
+/** `look` gives how far the map is turned now, in degrees, and how much of the map one screen pixel covers. `showAll` zooms out to the whole map, without turning it, and returns a way back. */
+export type StageHandle = { svg: SVGSVGElement; look: () => { rot: number; unit: number }; showAll: () => () => void };
 
 const turn = (x: number, y: number, deg: number) => {
   const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
@@ -67,8 +67,9 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   }, [map.name, setViews]);
   useImperativeHandle(handle, () => ({
     svg: svg.current!,
+    look: () => ({ rot: latest.current.rot, unit: px / latest.current.zoom / 1000 }),
     showAll: () => { const was = latest.current; flushSync(() => set({ ...HOME, rot: was.rot })); return () => set(was); },
-  }), [set]);
+  }), [set, px]);
 
   useEffect(() => {
     const seen = new ResizeObserver(([e]) => { const size = Math.min(e.contentRect.width, e.contentRect.height); if (size) setPx(1000 / size); });
@@ -140,6 +141,7 @@ export default function MapStage({ map, under, children, toolbar, caption, avoid
   const up = (e: React.PointerEvent) => {
     if (!fingers.current.delete(e.pointerId)) return;
     if (act.current?.mode === "edit") edit?.up();
+    if (act.current?.mode === "turn" && !act.current.moved && e.button === 2) edit?.right(e.target as Element);
     // Lifting one of two fingers carries on as a drag with the other.
     const [left] = fingers.current.values();
     act.current = left ? { mode: "pan", from: left, view: latest.current, moved: true } : null;

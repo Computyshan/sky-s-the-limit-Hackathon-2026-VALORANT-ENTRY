@@ -44,6 +44,14 @@ def meta():
             "agents": s.riot["agents"], "classes": CLASS_NAMES, "totals": {"maps": len(s.index), "rounds": sum(g["rounds"] for g in s.index)}}
 
 
+@app.get("/api/heights")
+def heights(map: str):
+    """How high the floor is, pooled over every match. `known` is 0 when there is nothing to go on, and the board then treats the map as flat."""
+    if map not in store().riot["maps"]:
+        raise HTTPException(404, "Unknown map")
+    return store().heights.get(map) or {"size": 0, "cell": 0, "known": 0, "low": [], "high": []}
+
+
 @app.get("/api/options")
 def options(team: str, map: str = "", event: str = "", patch: str = "", since: str = "", until: str = "", comp: str = ""):
     return engine.options(store(), team, filters(team, map=map, event=event, patch=patch, since=since, until=until, comp=comp))
