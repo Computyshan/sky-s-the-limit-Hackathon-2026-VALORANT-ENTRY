@@ -2,7 +2,7 @@
 import math
 from collections import Counter, defaultdict
 
-from .abilities import CLASS_NAMES, class_of
+from .abilities import class_of
 from .habits import PISTOLS
 from .store import Store
 
@@ -35,7 +35,7 @@ def rate(k, n):
 
 class Filters:
     def __init__(self, map=None, side=None, event=None, patch=None, since=None, until=None, comp=None, player=None, agent=None,
-                 ability=None, cls=None, phase=None, weapon="operator"):
+                 ability=None, cls=None, phase=None, place=None, weapon="operator"):
         self.__dict__.update({k: v for k, v in locals().items() if k != "self"})
 
     def but(self, **changes):
@@ -94,7 +94,10 @@ def cluster(points):
 
 
 def collect(store, team, f):
-    """All of a team's casts that pass the filters, and the rounds they could have happened in."""
+    """All of a team's casts that pass the filters, and the rounds they could have happened in.
+
+    Utility used after the plant only counts when asked for (phase "post"): it answers another question, and it didn't
+    last in the backtest. Leaving it out everywhere else keeps every screen on the same numbers."""
     found, rounds, plants = [], [], []
     for row in games(store, team, f):
         g = store.game(row["id"])
@@ -119,10 +122,13 @@ def collect(store, team, f):
             if i not in keys or pid not in mine:
                 continue
             cls = class_of(ability)
-            if (f.ability and ability != f.ability) or (f.cls and cls != f.cls) or (f.phase and window(t) != f.phase):
+            post = bool(g["rounds"][i]["plant"]) and t > g["rounds"][i]["plant"][0]
+            if (f.ability and ability != f.ability) or (f.cls and cls != f.cls) or post != (f.phase == "post") or (f.phase and not post and window(t) != f.phase):
+                continue
+            if f.place and store.zone(g["map"], round(x), round(y)) != f.place:
                 continue
             found.append({"round": keys[i], "map": g["map"], "side": g["rounds"][i]["side"][team], "player": mine[pid]["name"], "agent": mine[pid]["agent"],
-                          "ability": ability, "cls": cls, "t": t, "x": x, "y": y, "yaw": yaw, "post": bool(g["rounds"][i]["plant"]) and t > g["rounds"][i]["plant"][0]})
+                          "ability": ability, "cls": cls, "t": t, "x": x, "y": y, "yaw": yaw})
     return found, rounds, plants
 
 
@@ -152,6 +158,13 @@ def describe(store, map_, members, rounds):
     }
 
 
+def spot(store, map_, casts, rounds):
+    """One place on the map: pin the busiest spot, but count the whole zone. The zone is where a player stood,
+    because the average of several spots can fall in the zone next door."""
+    out, top = describe(store, map_, casts, rounds), describe(store, map_, cluster(casts)[0], rounds)
+    return {**out, "zone": store.zone(map_, round(casts[0]["x"]), round(casts[0]["y"])), **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
+
+
 def heat(store, map_, points, size=2):
     """Distinct rounds per 2 m cell."""
     cells = defaultdict(set)
@@ -161,21 +174,24 @@ def heat(store, map_, points, size=2):
     return {"cells": out, "max": max((c[2] for c in out), default=0), "size": abs(size * store.riot["maps"][map_]["xm"])}
 
 
-def utility(store, team, f, limit=60):
+def utility(store, team, f, places=8):
+    """Each ability, and the places it was used from in two or more rounds. Places are zones, counted the way key habits are."""
     found, rounds, plants = collect(store, team, f)
-    groups = defaultdict(list)
+    groups = defaultdict(lambda: defaultdict(list))
     for c in found:
-        groups[c["agent"], c["ability"]].append(c)
-    spots = [describe(store, f.map, m, rounds) for g in groups.values() for m in cluster(g)]
-    spots = sorted((s for s in spots if s["used"]["k"] >= 2), key=lambda s: -s["used"]["k"])
-    abilities = Counter()
-    for (agent, ability), g in groups.items():
-        abilities[agent, ability] = len({c["round"] for c in g})
+        groups[c["agent"], c["ability"]][store.zone(f.map, round(c["x"]), round(c["y"]))].append(c)
+    abilities = []
+    for (agent, ability), zones in groups.items():
+        k = len({c["round"] for g in zones.values() for c in g})
+        if k < 2:
+            continue
+        often = sorted((g for g in zones.values() if len({c["round"] for c in g}) >= 2), key=lambda g: -len({c["round"] for c in g}))[:places]
+        abilities.append({"agent": agent, "ability": ability, **store.ability(agent, ability), "cls": class_of(ability), "used": rate(k, sum(agent in r["agents"] for r in rounds)),
+                          "places": [{**s, "id": f"{agent}|{ability}|{s['zone']}"} for s in (spot(store, f.map, g, rounds) for g in often)]})
     sites = Counter(store.site(f.map, p["x"], p["y"]) for p in plants)
     return {
-        "rounds": len(rounds), "maps": len({r["key"][0] for r in rounds}), "casts": len(found), "heat": heat(store, f.map, found), "spots": spots[:limit],
-        "abilities": [{"agent": a, "ability": b, **store.ability(a, b), "cls": class_of(b), "n": n} for (a, b), n in abilities.most_common()],
-        "classes": [{"id": k, "name": n, "n": len({c["round"] for c in found if c["cls"] == k})} for k, n in CLASS_NAMES.items()],
+        "rounds": len(rounds), "maps": len({r["key"][0] for r in rounds}), "casts": len(found), "heat": heat(store, f.map, found),
+        "abilities": sorted(abilities, key=lambda a: -a["used"]["k"]),
         "plants": {"points": [[*store.uv(f.map, p["x"], p["y"]), p["won"]] for p in plants],
                    "sites": [{"site": s, **rate(n, len(plants)), "won": rate(sum(p["won"] for p in plants if store.site(f.map, p["x"], p["y"]) == s), n)} for s, n in sites.most_common()]},
     }

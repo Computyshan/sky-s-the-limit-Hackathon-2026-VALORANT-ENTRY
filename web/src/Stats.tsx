@@ -19,7 +19,7 @@ export default function StatsView({ meta, route, us, self }: Screen & { us?: Tea
   return (
     <main className={`stats ${them.loading ? "busy" : ""}`}>
       <Segments label="Maps counted" value={every} onChange={setEvery} items={[["", `${name} only`], ["all", "All maps"]]} />
-      {!r?.games ? <Status loading={them.loading} error={them.error} empty="No matches with these filters. Choose a longer period." /> : <>
+      {!r?.games ? <Status loading={them.loading} error={them.error} retry={them.retry} empty="No matches with these filters. Choose a longer period." /> : <>
         <section>
           <h2>Results <small>{r.games} {r.games === 1 ? "map" : "maps"}, {r.rounds} rounds</small></h2>
           <div className="compare">{rows.map(([k, label]) => <Versus key={k} label={label} them={add(r, k)} us={ours && add(ours, k)} />)}</div>

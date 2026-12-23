@@ -1,5 +1,6 @@
 import { type Go, monthsBack, PERIODS, type Route, TeamBanner } from "./App";
 import { type Meta, type Report, type Team, useApi } from "./api";
+import { dates } from "./Filters";
 import { day, Status } from "./ui";
 
 export function Period({ team, route, go }: { team: Team; route: Route; go: Go }) {
@@ -10,20 +11,21 @@ export function Period({ team, route, go }: { team: Team; route: Route; go: Go }
         {PERIODS.map(([m, name]) => <option key={m} value={m}>{name}</option>)}
         <option value="">All matches</option>{value === "custom" && <option value="custom" disabled>Custom dates</option>}
       </select>
+      <small>{dates(team, route)}</small>
     </label>
   );
 }
 
-export default function MapSelect({ meta, team, self, route, go }: { meta: Meta; team: Team; self: boolean; route: Route; go: Go }) {
-  const { data, error, loading } = useApi<Report>("report", { team: team.id, since: route.since, until: route.until });
+export default function MapSelect({ meta, team, self, route, go, pickTeam }: { meta: Meta; team: Team; self: boolean; route: Route; go: Go; pickTeam: (t: Team) => void }) {
+  const { data, error, loading, retry } = useApi<Report>("report", { team: team.id, since: route.since, until: route.until });
   const played = data?.maps ?? [];
   const rest = Object.entries(meta.maps).filter(([id]) => !played.some((m) => m.map === id)).map(([, m]) => m.name);
   return (
     <main className="page">
-      <TeamBanner team={team} self={self} size={88} onChange={() => go({ team: "", map: "" }, true)} />
+      <TeamBanner meta={meta} team={team} self={self} size={88} pick={pickTeam} go={go} />
       <div className="askline"><h2 className="ask">Which map?</h2><Period team={team} route={route} go={go} /></div>
       {!!played.length && <button className="sumcard" onClick={() => go({ tab: "summary", maps: "" }, true)}><span><b>Match summary</b><small>Every map on one page, to print or keep open on match day</small></span><i aria-hidden="true">→</i></button>}
-      {!data && <Status loading={loading} error={error} />}
+      {!data && <Status loading={loading} error={error} retry={retry} />}
       {data && !played.length && <p className="status">No matches in this period. Choose a longer one above.</p>}
       <ul className={`maps ${loading ? "busy" : ""}`}>{played.map((m) => (
         <li key={m.map}><button className="mapcard" onClick={() => go({ map: m.map, tab: "insights", side: "defender", habit: "" }, true)}>

@@ -6,10 +6,12 @@ Finds an opponent's repeated habits in official GRID match data, shows the round
 2. **Pick a map:** every map they played, most played first, with the date they last played it. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
 3. **Read the analysis:** one team on one map, on defense or on attack.
    - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last
-   - **Utility:** where each ability is used, as spots or a heatmap, with placeable utility first
+   - **Utility:** each ability and the places it is used from, as spots or a heatmap, with placeable utility first. Click a place name on the map to see only what they use there
    - **Operator:** who holds the Operator or Odin, how often, and where in each part of the round
    - **Stats:** results, agents and players, next to our own numbers
    - **Plan board:** draw a plan step by step, add notes, and save it as an image or file
+
+**Finding your way:** the team and map in the header are menus, so you can switch either one and stay on the same screen. Side, dates, player, agent and the rest share one filter bar, and every filter that is on shows as a chip you can remove. Hover over a row to find it on the map, or over an icon to find its row. The address holds the whole view, so you can send it to someone or go back with the browser. "Add to plan board" keeps you where you are, and puts the habit in the plan for that map and opponent.
 
 **Moving the map:** scroll to zoom, drag to move, and hold Shift while dragging to turn it. On a touch screen, use two fingers. The buttons next to the map do the same, plus reset, place names and full screen. With the map selected, the keys are `+` `-` `[` `]` `0` `F` and the arrows.
 
@@ -34,7 +36,10 @@ While editing the screens, also run `npm run dev` in `web/`. Tests: `uv run pyte
 
 - **Rounds, not casts.** Using an ability twice in one round counts once. Percentages only count rounds where that agent was played.
 - **Position is where the player stood** when using the ability. The feed doesn't record where thrown utility lands.
-- **Zone** is the nearest official map callout.
+- **Zone** is the nearest official map callout. Key habits and Utility both count whole zones, so the same habit has the same number on both.
+- **Up to the plant.** Utility used after the plant is left out everywhere, except when you pick "After the plant" in the Utility tab.
+- **Dates** count back from the team's latest match, which can be months ago. The dates used are shown next to the period.
+- **Few rounds** in the Operator tab means fewer than 15 rounds to go on.
 - **Evidence** in the Utility tab is strong with 30+ rounds and a 95% lower bound of 40% or more, fair with 15+ rounds and 20% or more, otherwise thin.
 - **Holding a weapon** means having it when the round starts. Mid-round pickups aren't in the feed.
 - **Forward** means ground where at least 25% of the players standing there in the first 25 seconds, across all matches, are attackers.

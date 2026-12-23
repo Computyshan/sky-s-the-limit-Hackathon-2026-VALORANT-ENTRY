@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Count, Heat, Meta, Rate, Strength, Team } from "./api";
 import { At, useLens } from "./MapStage";
 
@@ -87,15 +87,21 @@ export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {
   );
 }
 
-/** A marker on the map. `aim` is the way the player faced, so it turns with the map while the icon stays upright. */
-export function Pin({ u, v, img, aim, n, tag, hot, dim, size = 15, onClick, label }: {
-  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; dim?: boolean; size?: number; onClick?: () => void; label?: string;
+/** A marker on the map. `aim` is the way the player faced, so it turns with the map while the icon stays upright.
+ * Screens draw the open (`hot`) and pointed-at (`lit`) pin a second time on top, without onClick, so the ones below never change order and keep keyboard focus. */
+export function Pin({ u, v, img, aim, n, tag, hot, lit, dim, size = 15, onClick, onHover, label }: {
+  u: number; v: number; img?: string | null; aim?: number | null; n?: number; tag?: string; hot?: boolean; lit?: boolean; dim?: boolean; size?: number; onClick?: () => void; onHover?: (on: boolean) => void; label?: string;
 }) {
   const { rot } = useLens();
-  const r = hot ? size + 4 : size;
+  const r = hot || lit ? size + 4 : size;
+  const press = onClick && {
+    role: "button", tabIndex: 0, "aria-label": label, onClick,
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } },
+    onPointerEnter: () => onHover?.(true), onPointerLeave: () => onHover?.(false), onFocus: () => onHover?.(true), onBlur: () => onHover?.(false),
+  };
   return (
-    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${dim ? "dim" : ""} ${onClick ? "hit" : ""}`} onClick={onClick}>
-      {label && <title>{label}</title>}
+    <At u={u} v={v} className={`pin ${hot ? "hot" : ""} ${lit ? "lit" : ""} ${dim ? "dim" : ""} ${onClick ? "hit" : ""}`} {...press}>
+      {onClick && <circle className="ring" r={r + 9} />}
       {hot && <circle className="pulse" r={r + 14} />}
       {aim != null && <path className="aim" d={`M${r + 2} -7 L${r + 15} 0 L${r + 2} 7 Z`} transform={`rotate(${aim + rot})`} />}
       <circle className="disc" r={r} />
@@ -106,11 +112,19 @@ export function Pin({ u, v, img, aim, n, tag, hot, dim, size = 15, onClick, labe
   );
 }
 
-/** One line in a list that opens to show the rest. Only one is open at a time. */
-export function Row({ open, onToggle, lead, title, note, rate, against, children }: { open: boolean; onToggle: () => void; lead?: ReactNode; title: string; note?: string; rate: Rate; against?: string; children: ReactNode }) {
+/** One line in a list that opens to show the rest. Only one is open at a time, and it scrolls into view when it was opened from the map. */
+export function Row({ open, lit, onToggle, onHover, lead, title, note, rate, against, children }: {
+  open: boolean; lit?: boolean; onToggle: () => void; onHover?: (on: boolean) => void; lead?: ReactNode; title: string; note?: string; rate: Rate; against?: string; children: ReactNode;
+}) {
+  const row = useRef<HTMLLIElement>(null), before = useRef<boolean>(undefined);
+  useEffect(() => {
+    // On arrival only the title has to be on screen, or a phone would scroll straight past the map.
+    if (open && !before.current) (before.current === undefined ? row.current!.firstElementChild! : row.current!).scrollIntoView({ block: "nearest" });
+    before.current = open;
+  }, [open]);
   return (
-    <li className={open ? "item open" : "item"}>
-      <button aria-expanded={open} onClick={onToggle}>
+    <li ref={row} className={`item ${open ? "open" : ""} ${lit ? "lit" : ""}`}>
+      <button aria-expanded={open} onClick={onToggle} onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)} onFocus={() => onHover?.(true)} onBlur={() => onHover?.(false)}>
         {lead}<span><b>{title}</b>{note && <small>{note}</small>}</span><strong>{pct(rate)}{against && <small>{against}</small>}</strong>
       </button>
       {open && <div className="inside">{children}</div>}
@@ -122,8 +136,49 @@ export function More({ name, children }: { name: string; children: ReactNode }) 
   return <details className="fold"><summary>{name}</summary><div>{children}</div></details>;
 }
 
-export function Status({ loading, error, empty }: { loading: boolean; error?: string; empty?: ReactNode }) {
-  if (error) return <p className="status bad" role="alert">{error}, then change a filter to retry.</p>;
+export function Status({ loading, error, retry, empty }: { loading: boolean; error?: string; retry?: () => void; empty?: ReactNode }) {
+  if (error) return <div className="status bad" role="alert"><p>{error}.</p>{retry && <button onClick={retry}>Try again</button>}</div>;
   if (loading) return <p className="status">Counting rounds…</p>;
   return empty ? <div className="status">{empty}</div> : null;
+}
+
+/** A button with a panel under it. It closes on Escape, or when the coach clicks or tabs somewhere else. */
+export function Popover({ name, button, end, children }: { name: string; button: ReactNode; /** Line it up with the button's right edge. */ end?: boolean; children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const close = () => { setOpen(false); box.current?.querySelector("button")?.focus(); };
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (!box.current!.contains(e.target as Node)) setOpen(false); };
+    addEventListener("pointerdown", away);
+    addEventListener("focusin", away);
+    return () => { removeEventListener("pointerdown", away); removeEventListener("focusin", away); };
+  }, [open]);
+  return (
+    <div className="pop" ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }}>
+      <button className="popbtn" aria-expanded={open} aria-haspopup="dialog" title={name} onClick={() => setOpen(!open)}>{button}<svg className="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg></button>
+      {open && <div className={end ? "popbox end" : "popbox"} role="dialog" aria-label={name}>{children(close)}</div>}
+    </div>
+  );
+}
+
+/** A short confirmation at the bottom of the screen. It goes away by itself. */
+type Note = { text: string; action?: [string, () => void] };
+export const toast = (text: string, action?: Note["action"]) => { dispatchEvent(new CustomEvent<Note>("toast", { detail: { text, action } })); };
+export function Toasts() {
+  const [note, setNote] = useState<Note>();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let timer = 0;
+    const show = (e: Event) => { setNote((e as CustomEvent<Note>).detail); clearTimeout(timer); timer = window.setTimeout(() => setNote(undefined), 6000); };
+    addEventListener("toast", show);
+    return () => { removeEventListener("toast", show); clearTimeout(timer); };
+  }, []);
+  // Shown as a popover so it stays above a map in full screen.
+  useEffect(() => { box.current?.hidePopover?.(); if (note) box.current?.showPopover?.(); }, [note]);
+  return <div className="toast" role="status" popover="manual" ref={box}>{note?.text}{note?.action && <button onClick={() => { setNote(undefined); note.action![1](); }}>{note.action[0]}</button>}</div>;
+}
+
+export function AddToPlan({ onClick }: { onClick: () => void }) {
+  return <div className="actions"><button className="primary" onClick={onClick}>Add to plan board</button></div>;
 }

@@ -1,34 +1,39 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Meta } from "./api";
 import MapStage, { At, type Edit, type StageHandle, useLens } from "./MapStage";
-import { More, Segments, SIDES } from "./ui";
+import { More, Segments, SIDES, toast } from "./ui";
 
 type Kind = "agent" | "ability" | "mark" | "arrow" | "line" | "zone" | "text";
 type Item = { id: string; type: Kind; who: "opp" | "us"; u: number; v: number; u2?: number; v2?: number; agent?: string; ability?: string; img?: string; aim?: number; text?: string };
 type Step = { name: string; note: string; items: Item[] };
-type Plan = { id: string; name: string; map: string; side: string; updated: number; steps: Step[] };
+/** `vs` is the team it was started for, so habits of another team don't end up in it. */
+type Plan = { id: string; name: string; map: string; side: string; vs?: string; updated: number; steps: Step[] };
 export type Draft = { key: number; map: string; side: string; team: string; note: string; item: Omit<Item, "id" | "who"> };
 type Tool = "move" | "stamp" | "arrow" | "line" | "zone" | "text";
 
 const KEY = "c9-valorant-plans";
+const NEW = "New plan";
 const uid = () => Math.random().toString(36).slice(2, 10);
-const blank = (map: string, side = "attacker", name = "New plan"): Plan => ({ id: uid(), name, map, side, updated: Date.now(), steps: ["Setup", "Execute", "After plant"].map((n) => ({ name: n, note: "", items: [] })) });
+const blank = (map: string, side = "attacker", name = NEW): Plan => ({ id: uid(), name, map, side, updated: Date.now(), steps: ["Setup", "Execute", "After plant"].map((n) => ({ name: n, note: "", items: [] })) });
 const isPlan = (p: any, maps: object): p is Plan => p && typeof p.name === "string" && p.map in maps && Array.isArray(p.steps) && p.steps.length > 0 && p.steps.every((s: any) => typeof s?.name === "string" && Array.isArray(s.items));
 
 function load(maps: object): Plan[] {
   try { return (JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown[]).filter((p): p is Plan => isPlan(p, maps)); } catch { return []; }
 }
 
-export default function Board({ meta, draft, opponent, startMap }: { meta: Meta; draft: Draft | null; opponent: string; startMap: string }) {
-  const [plans, setPlans] = useState<Plan[]>(() => { const p = load(meta.maps); return p.length ? p : [blank(startMap)]; });
-  const [open, setOpen] = useState(plans[0].id);
+/** Worth keeping: it has something in it, or the coach gave it a name. */
+const used = (p: Plan) => p.name !== NEW || p.steps.some((s) => s.items.length || s.note);
+
+/** Always shows a plan for `map`, the one in the page header. Opening a plan for another map changes the header with it. */
+export default function Board({ meta, draft, opponent, map, onMap, onOpen }: { meta: Meta; draft: Draft | null; opponent: string; map: string; onMap: (map: string) => void; onOpen: (map: string) => void }) {
+  const [plans, setPlans] = useState<Plan[]>(() => { const p = load(meta.maps); return p.some((x) => x.map === map) ? p : [blank(map), ...p.filter(used)]; });
+  const [open, setOpen] = useState(() => plans.find((p) => p.map === map)!.id);
   const [at, setAt] = useState(0);
   const [tool, setTool] = useState<Tool>("move");
   const [who, setWho] = useState<"us" | "opp">("us");
   const [agent, setAgent] = useState("jett");
   const [stamp, setStamp] = useState<{ ability?: string; img: string }>({ img: meta.agents.jett.img });
   const [picked, pick] = useState<string>();
-  const [message, say] = useState("");
   const [past, setPast] = useState<Plan[]>([]);
   const [temp, setTemp] = useState<Item | null>(null);
   const stage = useRef<StageHandle>(null);
@@ -39,7 +44,7 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
   const step = plan.steps[Math.min(at, plan.steps.length - 1)];
   const item = step.items.find((i) => i.id === picked);
 
-  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch { say("This browser is out of space, so changes aren't being saved. Export the plan to a file."); } }, [plans]);
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(plans)); } catch { toast("This browser is out of space, so changes aren't being saved. Export the plan to a file."); } }, [plans]);
 
   const write = (next: Plan, remember: Plan | null = plan) => {
     if (remember) setPast((p) => [...p.slice(-49), remember]);
@@ -50,23 +55,31 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
   const add = (i: Omit<Item, "id" | "who">) => { const made = { ...i, id: uid(), who }; setItems([...step.items, made]); pick(made.id); };
   const change = (p: Partial<Item>) => setItems(step.items.map((i) => (i.id === picked ? { ...i, ...p } : i)));
   const remove = () => { setItems(step.items.filter((i) => i.id !== picked)); pick(undefined); };
-  const undo = () => { const last = past.at(-1); if (!last) return; setPast(past.slice(0, -1)); setPlans((all) => all.map((p) => (p.id === last.id ? last : p))); setOpen(last.id); };
-  const go = (p: Plan) => { setOpen(p.id); setAt(0); pick(undefined); };
+  const undo = () => { const last = past.at(-1); if (!last) return; setPast(past.slice(0, -1)); setPlans((all) => all.map((p) => (p.id === last.id ? last : p))); if (last.map !== map) onMap(last.map); };
+  const go = (p: Plan) => { setOpen(p.id); setAt(0); pick(undefined); setPast([]); if (p.map !== map) onMap(p.map); };
+  // The map was changed in the page header.
+  useLayoutEffect(() => {
+    if (plan.map === map) return;
+    const there = plans.find((p) => p.map === map) ?? blank(map);
+    setPlans((all) => (all.includes(there) ? all : [there, ...all.filter(used)]));
+    go(there);
+  }, [map]);
 
-  // A tendency sent from another screen lands in the open plan if it is on the same map, or starts a new one.
+  // A habit sent from another screen lands in a plan for that map, side and team, or starts a new one.
   const taken = useRef<number>(undefined);
   useEffect(() => {
     if (!draft || taken.current === draft.key) return;
     taken.current = draft.key;
     const answer = draft.side === "defender" ? "attacker" : "defender";
-    const same = plan.map === draft.map && plan.side === answer;
-    const base = same ? plan : blank(draft.map, answer, `${meta.maps[draft.map].name} vs ${draft.team}`);
+    const fits = (p: Plan) => p.map === draft.map && p.side === answer && (p.vs === draft.team || (!p.vs && used(p)));
+    const found = fits(plan) ? plan : plans.find(fits);
+    const base = found ?? { ...blank(draft.map, answer, `${meta.maps[draft.map].name} vs ${draft.team}`), vs: draft.team };
     const made: Item = { ...draft.item, id: uid(), who: "opp" };
     const first = base.steps[0];
     const next = withStep(base, { items: [...first.items, made], note: [first.note, draft.note].filter(Boolean).join("\n") }, 0);
-    if (same) write(next); else setPlans((all) => [next, ...all.filter((p) => p.steps.some((s) => s.items.length || s.note))]);
+    if (found) { if (found !== plan) setPast([]); write(next, found); } else { setPlans((all) => [next, ...all.filter(used)]); setPast([]); }
     setOpen(next.id); setAt(0); pick(made.id); setTool("move");
-    say(same ? "Added to this plan." : "Started a new plan for this map.");
+    toast(found ? `Added to “${next.name}”.` : `Started a plan: “${next.name}”.`, ["Open plan board", () => onOpen(next.map)]);
   }, [draft]);
 
   useEffect(() => {
@@ -134,8 +147,8 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
       const image = picture(stage.current!.svg, `${plan.name}: ${step.name}`, step.note);   // copies the map before its first await
       back();
       file(await image, `-${step.name.replace(/\W+/g, "-")}.png`);
-      say("Image saved.");
-    } catch { say("The image couldn't be made. Try again, or export the plan as a file."); }
+      toast("Image saved.");
+    } catch { toast("The image couldn't be made. Try again, or export the plan as a file."); }
   };
   const importPlan = async (f?: File) => {
     if (!f) return;
@@ -143,8 +156,8 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
       const p = JSON.parse(await f.text());
       if (!isPlan(p, meta.maps)) throw 0;
       const next = { ...p, id: uid() };
-      setPlans((all) => [next, ...all]); go(next); say("Plan opened.");
-    } catch { say("That file isn't a plan exported from this board."); }
+      setPlans((all) => [next, ...all]); go(next); toast("Plan opened.");
+    } catch { toast("That file isn't a plan exported from this board."); }
   };
 
   const tools: [Tool, string][] = [["move", "Select"], ["stamp", "Place icon"], ["arrow", "Arrow"], ["line", "Line"], ["zone", "Zone"], ["text", "Text"]];
@@ -190,18 +203,17 @@ export default function Board({ meta, draft, opponent, startMap }: { meta: Meta;
           <label className="field"><span>Plan name</span><input value={plan.name} maxLength={80} onChange={(e) => write({ ...plan, name: e.target.value }, null)} /></label>
           <label className="field"><span>Name of this step</span><input value={step.name} maxLength={40} onChange={(e) => write(withStep(plan, { name: e.target.value }), null)} /></label>
           <div className="row">
-            <label className="field"><span>Map</span><select value={plan.map} onChange={(e) => write({ ...plan, map: e.target.value })}>{Object.entries(meta.maps).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
+            <label className="field"><span>Map</span><select value={plan.map} onChange={(e) => { write({ ...plan, map: e.target.value }); onMap(e.target.value); }}>{Object.entries(meta.maps).map(([id, m]) => <option key={id} value={id}>{m.name}</option>)}</select></label>
             <label className="field"><span>We play</span><select value={plan.side} onChange={(e) => write({ ...plan, side: e.target.value })}>{Object.entries(SIDES).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
           </div>
           <div className="actions">
             <button onClick={() => { const p = { ...structuredClone(plan), id: uid(), name: `${plan.name} copy` }; setPlans([p, ...plans]); go(p); }}>Duplicate plan</button>
-            <button onClick={() => { file(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" }), ".json"); say("Plan file saved."); }}>Save as file</button>
+            <button onClick={() => { file(new Blob([JSON.stringify(plan, null, 1)], { type: "application/json" }), ".json"); toast("Plan file saved."); }}>Save as file</button>
             <label className="filebtn">Open plan file<input type="file" accept=".json,application/json" onChange={(e) => { importPlan(e.target.files?.[0]); e.target.value = ""; }} /></label>
-            <button onClick={() => { if (confirm(`Delete "${plan.name}"? This can't be undone.`)) { const rest = plans.filter((p) => p !== plan); const next = rest.length ? rest : [blank(startMap)]; setPlans(next); go(next[0]); setPast([]); } }}>Delete plan</button>
+            <button onClick={() => { if (confirm(`Delete "${plan.name}"? This can't be undone.`)) { const rest = plans.filter((p) => p !== plan); const next = rest.length ? rest : [blank(map)]; setPlans(next); go(next.find((p) => p.map === map) ?? next[0]); } }}>Delete plan</button>
           </div>
           <p className="note">Plans are kept in this browser only. Save a file to share one or back it up.</p>
         </More>
-        <p className="note" role="status">{message}</p>
       </aside>
     </div>
   );

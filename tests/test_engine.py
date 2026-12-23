@@ -37,8 +37,9 @@ def store(tmp_path):
 
 def test_spot_counts_distinct_rounds_for_one_team(store):
     u = engine.utility(store, "T", Filters(map="test"))
-    assert len(u["spots"]) == 1
-    s = u["spots"][0]
+    (trapwire,) = u["abilities"]
+    (s,) = trapwire["places"]
+    assert (trapwire["used"]["k"], trapwire["used"]["n"]) == (18, 24)
     assert (s["used"]["k"], s["used"]["n"], s["zone"]) == (18, 24, "A Main")
     assert s["when"][0] == {"id": "Setup", "n": 18}
     assert s["won"]["n"] + s["wonWithout"]["n"] == 24
@@ -181,6 +182,31 @@ def test_never_says_to_break_what_cannot_be_broken(store):
     assert answer("trapwire") == "Break it before you go in: Shock Bolt (Sova, in 2 of our 2 maps here)."
     assert answer("trapwire", us="nobody") == "Bait it or shoot it before you go in."   # no matches of ours: claim nothing about our agents
     assert all("reak it" not in answer(a) and "A Main" in answer(a) for a in ("shear", "arc-rose", "cyber-cage"))
+
+
+def test_utility_and_key_habits_count_the_same_rounds(store):
+    # Two spots 6 m apart are two clusters but one place, and only one of these is before the plant.
+    for g in ("g1", "g2"):
+        game = store.game(g)
+        game["casts"] += [[9, "p1", "trapwire", -10, 36, 10, 0], [1, "p1", "trapwire", 60, 90, 90, 0], [2, "p1", "trapwire", 61, 90, 90, 0]]
+    others(store, **{"use|cypher|trapwire|A Main": 10})
+    card = next(c for c in cards(store, map="test", side="defender") if c["kind"] == "utility")
+    (trapwire,) = engine.utility(store, "T", Filters(map="test", side="defender"))["abilities"]
+    assert [p["zone"] for p in trapwire["places"]] == ["A Main"]
+    assert trapwire["places"][0]["used"] == card["rate"] == {"k": 20, "n": 24, "pct": 83}
+
+
+def test_utility_after_the_plant_is_its_own_filter(store):
+    for g in ("g1", "g2"):
+        store.game(g)["casts"] += [[1, "p1", "trapwire", 60, 90, 90, 0]]
+    after = engine.utility(store, "T", Filters(map="test", phase="post"))
+    assert after["casts"] == 2 and after["abilities"][0]["places"][0]["zone"] == "B Site"
+    assert engine.utility(store, "T", Filters(map="test", phase="40s+"))["casts"] == 0
+
+
+def test_utility_can_be_limited_to_one_place(store):
+    assert engine.utility(store, "T", Filters(map="test", place="A Main"))["abilities"][0]["used"]["k"] == 18
+    assert engine.utility(store, "T", Filters(map="test", place="B Site"))["abilities"] == []
 
 
 def test_missing_data_names_the_next_step(store):

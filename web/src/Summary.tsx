@@ -8,7 +8,7 @@ const ROOMY = 7; // more maps than this need smaller print to stay on one sheet
 const LEVELS: Strength[] = ["strong", "fair"];
 
 /** Match day on one page: who to expect on each map, what they do there, and our answer. Prints on one sheet. */
-export default function Summary({ meta, team, us, route, go }: { meta: Meta; team: Team; us?: Team; route: Route; go: Go }) {
+export default function Summary({ meta, team, us, route, go, pickTeam }: { meta: Meta; team: Team; us?: Team; route: Route; go: Go; pickTeam: (t: Team) => void }) {
   const { data, error, loading } = useApi<Page>("summary", { team: team.id, us: us?.id, since: route.since, until: route.until });
   const self = team.id === us?.id;
   const picked = route.maps.split(",").filter((m) => data?.maps.some((x) => x.map === m));
@@ -19,7 +19,7 @@ export default function Summary({ meta, team, us, route, go }: { meta: Meta; tea
   const names = (maps: SummaryMap[]) => maps.map((m) => meta.maps[m.map].name).join(", ");
   return (
     <main className={`page summary ${self ? "self" : ""}`}>
-      <TeamBanner team={team} self={self} size={56} onChange={() => go({ team: "", map: "", tab: "" }, true)} />
+      <TeamBanner meta={meta} team={team} self={self} size={56} pick={pickTeam} go={go} />
       <div className="askline">
         <div><h2 className="ask">Match summary</h2>{data?.from && <p className="note tight">{data.games} {data.games === 1 ? "map" : "maps"}, {day(data.from)} to {day(data.to!)}</p>}</div>
         <div className="tools"><Period team={team} route={route} go={go} /><button onClick={() => go({ tab: "", maps: "" }, true)}>Choose one map</button><button className="primary" onClick={() => print()} disabled={!shown.length}>Print</button></div>

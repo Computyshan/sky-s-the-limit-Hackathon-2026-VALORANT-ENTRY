@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 
 from . import habits
 from .abilities import CLEARS, NEAR, NOT_BREAKABLE, VERSUS_OP, WATCH, class_of
-from .engine import cluster, collect, describe, games, operator, rate
+from .engine import cluster, collect, games, operator, rate, spot
 
 PER_AGENT = 2      # cards about one agent, so a single player can't fill the page
 WEAK_UNTIL = 3     # early signs are only shown while there are fewer cards than this
@@ -90,15 +90,9 @@ def use_answer(store, us, map_, side, agent, ability, zone, casts, sign, self_sc
     return f"That puts {who} at {zone} {when}. Contest it with two players, or go where {who} can't help in time."
 
 
-def spot(store, map_, casts, rounds):
-    """Pin the busiest spot, but count the whole zone."""
-    out, top = describe(store, map_, casts, rounds), describe(store, map_, cluster(casts)[0], rounds)
-    return {**out, **{k: top[k] for k in ("x", "y", "u", "v", "aim")}}
-
-
 def use_card(store, us, map_, side, h, found, rounds, sign, self_scout):
     _, agent, ability, zone = h["feature"]
-    casts = [c for c in found if (c["agent"], c["ability"]) == (agent, ability) and not c["post"] and store.zone(map_, round(c["x"]), round(c["y"])) == zone]
+    casts = [c for c in found if (c["agent"], c["ability"]) == (agent, ability) and store.zone(map_, round(c["x"]), round(c["y"])) == zone]
     where = "at" if ability in NEAR else "from"
     notes = [["When", timing(casts)[1].capitalize()]]
     if side == "attacker" and sign:
