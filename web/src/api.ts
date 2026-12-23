@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { settled } from "./move";
 
 export type Rate = { k: number; n: number; pct: number | null };
 export type Strength = "strong" | "fair" | "thin";
@@ -68,9 +69,11 @@ export function useApi<T>(path: string, params: Record<string, string | undefine
     const stop = new AbortController();
     fetch(url, { signal: stop.signal })
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => null))?.detail ?? "Something went wrong on the server. Look for the error where it runs"))))
-      .then((data: T) => {
+      .then(async (data: T) => {
+        await settled();
         kept.set(url, data);
         if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
+        if (stop.signal.aborted) return;
         set({ url, about, data });
       })
       .catch((e) => stop.signal.aborted || set({ url, about, error: e instanceof TypeError ? "The server didn't answer. Check that it's running" : e.message }));

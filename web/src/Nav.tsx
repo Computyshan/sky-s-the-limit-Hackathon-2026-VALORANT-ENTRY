@@ -1,9 +1,7 @@
 import { createContext, useContext } from "react";
-import { flushSync } from "react-dom";
-import { still } from "./ui";
 
-/** The two ways out of any screen. Set in App.tsx. */
-export const Ways = createContext<{ home: () => void; teams: () => void }>({ home: () => {}, teams: () => {} });
+/** The ways out of a screen. Set in App.tsx. */
+export const Ways = createContext<Record<"home" | "teams" | "maps", () => void>>({ home: () => {}, teams: () => {}, maps: () => {} });
 
 /** Home on every screen, and all teams once a team is picked. */
 export function Exits({ teams = true }: { teams?: boolean }) {
@@ -15,33 +13,3 @@ export function Exits({ teams = true }: { teams?: boolean }) {
     </div>
   );
 }
-
-/** The team's tile on the team page. */
-const tileOf = (team?: string) => (team ? document.querySelector<HTMLElement>(`[data-team="${CSS.escape(team)}"]`) : null);
-
-/** Slides to another page. With `team`, that team's logo flies from the header back into its tile, which then lights up for a moment.
- * `plain` is for when the browser already animated the step itself, as phones do on a swipe back. */
-export function travel(way: "back" | "on", change: () => void, team?: string, plain = still()) {
-  const land = () => {
-    flushSync(change);
-    const tile = tileOf(team);
-    tile?.scrollIntoView({ block: "center" });
-    tile?.focus({ preventScroll: true });
-    return tile;
-  };
-  if (plain || !document.startViewTransition) return void land();
-  const root = document.documentElement;
-  let logo: HTMLElement | null | undefined;
-  root.dataset.way = way;
-  const move = document.startViewTransition(() => {
-    const tile = land();
-    logo = tile?.querySelector<HTMLElement>(".logo");
-    if (logo) logo.style.viewTransitionName = "logo";
-    tile?.animate([{ boxShadow: "0 0 0 4px #fff" }, { boxShadow: "0 0 0 4px #fff", offset: 0.5 }, { boxShadow: "0 0 0 4px #fff0" }], { duration: 1800, easing: "ease-out" });
-  });
-  latest = move;
-  move.ready.catch(() => {});
-  // Two pictures can't share a name, so the tile gives it back before another team is picked.
-  move.finished.finally(() => { if (logo) logo.style.viewTransitionName = ""; if (latest === move) delete root.dataset.way; });
-}
-let latest: ViewTransition | undefined;
