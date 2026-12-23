@@ -1,6 +1,6 @@
 import { type Go, monthsBack, PERIODS, type Route, TeamBanner } from "./App";
 import { type Meta, type Report, type Team, useApi } from "./api";
-import { pct, Status } from "./ui";
+import { day, Status } from "./ui";
 
 export function Period({ team, route, go }: { team: Team; route: Route; go: Go }) {
   const value = route.until ? "custom" : route.since ? PERIODS.find(([m]) => monthsBack(team.last, +m) === route.since)?.[0] ?? "custom" : "";
@@ -28,9 +28,9 @@ export default function MapSelect({ meta, team, self, route, go }: { meta: Meta;
       <ul className={`maps ${loading ? "busy" : ""}`}>{played.map((m) => (
         <li key={m.map}><button className="mapcard" onClick={() => go({ map: m.map, tab: "insights", side: "defender", habit: "" }, true)}>
           <img src={meta.maps[m.map].banner ?? meta.maps[m.map].img} alt="" />
-          <span><b>{meta.maps[m.map].name}</b><small>Won {m.won.k} of {m.played}{m.played < 3 && ", few matches"}</small></span>
-          <strong>{pct(m.won)}</strong>
-          <i style={{ width: `${m.won.pct ?? 0}%` }} />
+          <span><b>{meta.maps[m.map].name}</b><small>Last played {day(m.last)}</small></span>
+          <strong>{m.played}<small>{m.played === 1 ? "time" : "times"}</small></strong>
+          <i style={{ width: `${(100 * m.played) / played[0].played}%` }} />
         </button></li>
       ))}</ul>
       {data && !!played.length && !!rest.length && <p className="note">Not played in this period: {rest.join(", ")}.</p>}

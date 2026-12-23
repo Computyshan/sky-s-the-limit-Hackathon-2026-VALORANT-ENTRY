@@ -60,7 +60,7 @@ strong, table { font-variant-numeric: tabular-nums; }
 .mapcard::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, #0e141ae6); }
 .mapcard span, .mapcard strong { position: relative; z-index: 1; padding: 0 18px 14px; display: grid; }
 .mapcard span { flex: 1; } .mapcard b { font-size: 24px; line-height: 1.2; } .mapcard small { color: #d5dee6; }
-.mapcard strong { font-size: 24px; line-height: 1.2; }
+.mapcard strong { font-size: 24px; line-height: 1.2; text-align: right; }
 .mapcard i { position: absolute; z-index: 1; left: 0; bottom: 0; height: 4px; background: var(--us); }
 footer { max-width: 1160px; margin: auto; padding: 24px 28px; color: var(--mute); font-size: 13px; }
 
