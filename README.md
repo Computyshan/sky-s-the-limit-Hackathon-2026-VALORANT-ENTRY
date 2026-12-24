@@ -2,7 +2,7 @@
 
 Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
 
-1. **Pick a team** from the home page: an opponent, or one of our own to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
+1. **Pick a team:** start from the home page with an opponent, or with one of our own rosters to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
 2. **Pick a map:** every map they played, most played first, with the date they last played it. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
 3. **Read the analysis:** one team on one map, on defense or on attack.
    - **Key habits:** what they do more than other teams, numbered on the map, with a suggested answer and how likely it is to last

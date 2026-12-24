@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Meta, Team } from "./api";
+import { morph } from "./move";
 import { Exits } from "./Nav";
-import { morph, Segments, TeamLogo } from "./ui";
+import { Segments, TeamLogo } from "./ui";
 
 const GC = "Game Changers ";
 const REGIONS: Record<string, string> = {
@@ -25,7 +26,7 @@ export default function TeamSelect({ meta, ours, last, pick }: { meta: Meta; our
   const first = tier === "gc" ? "North America" : "Americas";
   const here = places.some(([p]) => p === place) ? place : places.some(([p]) => p === first) ? first : places[0]?.[0];
   const q = plain(text.trim());
-  const shown = q ? others.filter((t) => plain(t.name).includes(q)) : others.filter((t) => league(t) === tier && region(t) === here);
+  const shown = q ? [...others, ...ours].filter((t) => plain(t.name).includes(q)) : others.filter((t) => league(t) === tier && region(t) === here);
   return (
     <main className="self">
       <div className="topbar band"><Exits teams={false} /></div>
@@ -33,10 +34,6 @@ export default function TeamSelect({ meta, ours, last, pick }: { meta: Meta; our
         <div>
           <h1 className="ask">Which team do you want to scout?</h1>
           <div className="finder"><input type="search" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && q && shown[0]) pick(shown[0]); }} placeholder="Search all teams" aria-label="Search all teams" /></div>
-          <section>
-            <h2>Our teams</h2>
-            <ul className="teams">{ours.map((t) => <Tile key={t.id} team={t} note={`Scout ourselves, ${LEAGUES.find(([id]) => id === league(t))![1]}`} pick={pick} mine />)}</ul>
-          </section>
         </div>
         {meta.agents.sova?.portrait && <div className="stand"><img src={meta.agents.sova.portrait} alt="" /></div>}
       </div>
@@ -54,6 +51,6 @@ export default function TeamSelect({ meta, ours, last, pick }: { meta: Meta; our
   );
 }
 
-function Tile({ team, note, pick, mine }: { team: Team; note: string; pick: (t: Team) => void; mine?: boolean }) {
-  return <li><button data-team={team.id} className={mine ? "tile mine" : "tile"} onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={mine ? 48 : 104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
+function Tile({ team, note, pick }: { team: Team; note: string; pick: (t: Team) => void }) {
+  return <li><button data-team={team.id} className="tile" onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
 }

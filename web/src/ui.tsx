@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { Count, Heat, Meta, Rate, Spot, Strength, Team } from "./api";
 import { type Gap, spread } from "./gaps";
 import { At, useLens } from "./MapStage";
@@ -75,24 +74,14 @@ export function HeatKey({ max, unit }: { max: number; unit: string }) {
   return <div className="key"><span>Fewer</span>{RAMP.map((o) => <i key={o} style={{ opacity: o }} />)}<span>More (up to {Math.round(max)} {unit})</span></div>;
 }
 
-/** The coach asked their system for less movement. */
-export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-/** Gives the whole app a colour. It fades there by the shortest way round, so it never passes through all the others. */
+/** The same colour, counted so that a fade from `from` takes the shortest way round and never passes through all the others. */
+export const nearest = (from: number, hue: number) => from + ((((hue - from) % 360) + 540) % 360) - 180;
+/** Gives the whole app a colour. */
 export function paint(hue: number) {
-  painted += ((((hue - painted) % 360) + 540) % 360) - 180;
+  painted = nearest(painted, hue);
   document.documentElement.style.setProperty("--hue", `${painted}`);
 }
 let painted = 240;
-
-/** The picture that was pressed grows into the next step's header. `as` is the name styles.css gives it there. */
-export function morph(from: HTMLElement, as: "logo" | "scene", change: () => void) {
-  const picture = from.querySelector<HTMLElement>("img, svg");
-  if (!picture || !document.startViewTransition || still()) return change();
-  picture.style.viewTransitionName = as;
-  // Pressing something else halfway cuts the movement short, which is fine.
-  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
-}
 
 /** The team's own logo, or the same shield with initials when there isn't one or it won't load. */
 export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {

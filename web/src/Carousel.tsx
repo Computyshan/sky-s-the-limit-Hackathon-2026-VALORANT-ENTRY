@@ -1,16 +1,18 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Go, Route } from "./App";
 import { type Meta, type Report, useApi } from "./api";
+import { morph } from "./move";
+import { Ways } from "./Nav";
 import { onMap } from "./Switch";
-import { day, morph, paint, Status } from "./ui";
+import { day, nearest, Status } from "./ui";
 
 /** From this many maps on, the row goes round. With fewer, a poster would be seen crossing from one end to the other. */
 const ROUND = 6;
 /** How far apart posters are, as a share of their width. The same number is in styles.css. */
 const GAP = 0.6;
 
-/** The maps as posters. The one in the middle is the one Enter or a click opens, and the app takes on its colour. */
+/** The maps as posters. The one in the middle is the one Enter or a click opens, and the row takes on its colour. */
 export default function Carousel({ meta, route, go, close }: { meta: Meta; route: Route; go: Go; close: () => void }) {
   const { team, event, patch, since, until } = route;
   const { data, error, loading, retry } = useApi<Report>("report", { team, event, patch, since, until });
@@ -19,6 +21,7 @@ export default function Carousel({ meta, route, go, close }: { meta: Meta; route
     // The plan board can be on a map they never played.
     return !data || played.some((m) => m.id === route.map) ? played : [{ id: route.map, played: 0, last: "" }, ...played];
   }, [data, route.map]);
+  const all = useContext(Ways).maps;
   const count = maps.length, round = count >= ROUND;
   const [moved, setMoved] = useState<number>();
   const [drag, setDrag] = useState(0);
@@ -33,10 +36,9 @@ export default function Carousel({ meta, route, go, close }: { meta: Meta; route
   const middle = () => row.current?.querySelector<HTMLElement>('[tabindex="0"]');
   useEffect(() => { if (count) middle()?.focus({ preventScroll: true }); }, [count]);
 
-  // Closing without a choice gives the old colour back. After a choice, App.tsx paints the new one right after this.
-  const was = meta.maps[route.map].hue ?? 240, now = count ? meta.maps[maps[active].id].hue ?? 240 : was;
-  useLayoutEffect(() => paint(now), [now]);
-  useLayoutEffect(() => () => paint(was), []);
+  // Only the carousel takes on the colour while browsing. The whole app behind it would have to be drawn again for every step of the fade.
+  const now = meta.maps[count ? maps[active].id : route.map].hue ?? 240, hue = useRef(now);
+  hue.current = nearest(hue.current, now);
 
   const open = (from: HTMLElement, map: string) => {
     if (map === route.map) return box.current!.close();
@@ -104,7 +106,7 @@ export default function Carousel({ meta, route, go, close }: { meta: Meta; route
 
   const end = (dir: -1 | 1) => count < 2 || (!round && (dir < 0 ? pos <= 0 : pos >= count - 1));
   return (
-    <dialog ref={box} className="carousel" aria-labelledby="carousel" onClose={close} onKeyDown={keys} onClick={(e) => { if (e.target === e.currentTarget) box.current!.close(); }}>
+    <dialog ref={box} className="carousel" style={{ "--hue": hue.current } as CSSProperties} aria-labelledby="carousel" onClose={close} onKeyDown={keys} onClick={(e) => { if (e.target === e.currentTarget) box.current!.close(); }}>
       <div>
         <div className="reelhead"><h2 id="carousel">Change map</h2><button onClick={() => box.current!.close()}>Close</button></div>
         <Status loading={loading && !data} error={error} retry={retry} />
@@ -129,7 +131,7 @@ export default function Carousel({ meta, route, go, close }: { meta: Meta; route
           </div>
           <p className="unseen" aria-live="polite">{meta.maps[maps[active].id].name}, {active + 1} of {count}</p>
         </>}
-        {(data || error) && <div className="reelfoot"><button className="link" onClick={() => go({ ...onMap(""), tab: "" }, true)}>All maps and match summary</button></div>}
+        {(data || error) && <div className="reelfoot"><button className="link" onClick={all}>All maps and match summary</button></div>}
       </div>
     </dialog>
   );
