@@ -117,8 +117,9 @@ function Steps({ meta }: { meta: Meta }) {
 }
 
 /** Says who is being scouted. On screen in every step after the team is picked. */
-export function TeamBanner({ meta, team, self, size, pick, children }: { meta: Meta; team: Team; self: boolean; size: number; pick: (t: Team) => void; children?: ReactNode }) {
-  return <>
+export function TeamBanner({ meta, team, self, size, pick, backdrop, children }: { meta: Meta; team: Team; self: boolean; size: number; pick: (t: Team) => void; /** Moving pictures behind the whole coloured area. */ backdrop?: ReactNode; children?: ReactNode }) {
+  return <div className="teamhead">
+    {backdrop}
     <div className="topbar band"><Exits /></div>
     <div className="banner band">
       <TeamLogo key={team.id} team={team} size={size} />
@@ -128,7 +129,7 @@ export function TeamBanner({ meta, team, self, size, pick, children }: { meta: M
       </div>
       {children}
     </div>
-  </>;
+  </div>;
 }
 
 function Credit({ meta }: { meta: Meta }) {

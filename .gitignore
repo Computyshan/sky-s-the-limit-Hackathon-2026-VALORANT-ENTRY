@@ -17,4 +17,7 @@ dist/
 web/public/riot/
 # Team logos belong to the teams
 web/public/logos/
+# Team photos and clips belong to their owners
+broll/*
+!broll/README.md
 .pytest_cache/

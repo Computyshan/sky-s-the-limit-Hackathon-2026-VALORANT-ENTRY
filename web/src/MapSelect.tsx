@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { type Go, monthsBack, PERIODS, type Route, TeamBanner } from "./App";
 import { type Meta, type Report, type Team, useApi } from "./api";
+import Broll from "./Broll";
 import { dates } from "./Filters";
 import { morph } from "./move";
 import { day, Status } from "./ui";
@@ -34,7 +35,7 @@ export default function MapSelect({ meta, team, self, route, go, pickTeam }: { m
   };
   return (
     <main className={self ? "self" : undefined}>
-      <TeamBanner meta={meta} team={team} self={self} size={132} pick={pickTeam}><Five meta={meta} players={data?.players ?? []} /></TeamBanner>
+      <TeamBanner meta={meta} team={team} self={self} size={132} pick={pickTeam} backdrop={<Broll key={team.id} team={team} />}><Five meta={meta} players={data?.players ?? []} /></TeamBanner>
       <div className="page">
         <div className="askline"><h2 className="ask">Which map?</h2><Period team={team} route={route} go={go} /></div>
         {!data && <Status loading={loading} error={error} retry={retry} />}

@@ -1,10 +1,12 @@
 """API plus the built web app. Only grouped results leave this server, never feed rows."""
 import pathlib
+import re
 from functools import lru_cache
+from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import engine, insights as cards, summary as sheet
@@ -14,6 +16,9 @@ from .store import Store, missing
 app = FastAPI(title="OppCipher")
 app.add_middleware(GZipMiddleware)
 DIST = pathlib.Path(__file__).resolve().parent.parent / "web" / "dist"
+# Photos and clips for the team banner, one folder per team. See broll/README.md.
+BROLL = pathlib.Path(__file__).resolve().parent.parent / "broll"
+PHOTOS, VIDEOS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}, {".mp4", ".webm"}
 
 
 @lru_cache(1)
@@ -42,6 +47,36 @@ def meta():
     teams = [{"id": t, "name": s.name(t), "maps": len(g), "last": g[-1]["date"][:10], "circuit": g[-1]["event"].split(" - ")[0], "logo": s.logos.get(t)} for t, g in s.by_team.items()]
     return {"teams": sorted(teams, key=lambda t: t["name"].lower()), "maps": {k: {**m, "zones": [{"name": z["name"], "uv": s.uv(k, z["x"], z["y"])} for z in m["zones"]]} for k, m in s.riot["maps"].items()},
             "agents": s.riot["agents"], "classes": CLASS_NAMES, "totals": {"maps": len(s.index), "rounds": sum(g["rounds"] for g in s.index)}}
+
+
+def broll_files(team):
+    """The team's folder is named after it (\"Evil Geniuses\" is evil-geniuses)."""
+    s = store()
+    if team not in s.by_team:
+        raise HTTPException(404, "Unknown team")
+    folder = BROLL / re.sub(r"[^a-z0-9]+", "-", s.name(team).lower()).strip("-")
+    if not folder.is_dir():
+        return folder, []
+    return folder, sorted((p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in PHOTOS | VIDEOS), key=lambda p: p.name.lower())
+
+
+@app.get("/api/broll")
+def broll(team: str):
+    folder, files = broll_files(team)
+    notes = folder / "credits.txt"
+    lines = notes.read_text(encoding="utf-8-sig").splitlines() if notes.is_file() else []
+    credits = {name.strip(): text.strip() for name, sep, text in (line.partition("|") for line in lines) if sep}
+    return {"clips": [{"url": f"/api/broll/{quote(team)}/{quote(p.name)}", "video": p.suffix.lower() in VIDEOS,
+                       "credit": credits.get(p.name, credits.get("*", ""))} for p in files]}
+
+
+@app.get("/api/broll/{team}/{name}")
+def broll_file(team: str, name: str):
+    # Only a name found in the folder is served, so no path can reach outside it.
+    for p in broll_files(team)[1]:
+        if p.name == name:
+            return FileResponse(p)
+    raise HTTPException(404, "No such file")
 
 
 @app.get("/api/heights")
