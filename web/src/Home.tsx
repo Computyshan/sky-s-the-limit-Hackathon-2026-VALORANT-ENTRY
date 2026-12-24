@@ -28,7 +28,7 @@ export default function Home({ meta, teams, ours, pick }: { meta: Meta; teams: (
       <div className="scenes" aria-hidden="true">{maps.map((m, i) => near(i, maps.length) && <img key={m.name} src={m.scene} alt="" className={m === map ? "on" : undefined} />)}</div>
       <div className="cast" aria-hidden="true">{cast.map((src, i) => near(i, cast.length) && <img key={src} src={src} alt="" className={i === at % cast.length ? "on" : undefined} />)}</div>
       <div className="pitch">
-        <h1>Opponent scouting</h1>
+        <h1>OppCipher</h1>
         <p>Find what a team keeps doing, see it on the map, and plan the answer.</p>
         <div className="starts">
           <button className="primary" onClick={teams}>Scout an opponent</button>

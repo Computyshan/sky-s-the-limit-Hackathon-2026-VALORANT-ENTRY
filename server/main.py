@@ -11,7 +11,7 @@ from . import engine, insights as cards, summary as sheet
 from .abilities import CLASS_NAMES
 from .store import Store, missing
 
-app = FastAPI(title="C9 VALORANT scouting")
+app = FastAPI(title="OppCipher")
 app.add_middleware(GZipMiddleware)
 DIST = pathlib.Path(__file__).resolve().parent.parent / "web" / "dist"
 

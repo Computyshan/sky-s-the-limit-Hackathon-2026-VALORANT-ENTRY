@@ -67,7 +67,7 @@ function Steps({ meta }: { meta: Meta }) {
   }, []);
   const team = meta.teams.find((t) => t.id === route.team);
   const title = [team?.name, route.map && meta.maps[route.map].name].filter(Boolean).join(" on ");
-  useEffect(() => { document.title = title ? `${title} | Opponent scouting` : "Opponent scouting"; }, [title]);
+  useEffect(() => { document.title = title ? `${title} | OppCipher` : "OppCipher"; }, [title]);
   // Compare an opponent with the Cloud9 roster that plays in the same league.
   const us = !team ? undefined : ours.find((t) => t.id === team.id) ?? ours.find((t) => women(t) === women(team)) ?? ours[0];
 
@@ -132,5 +132,5 @@ export function TeamBanner({ meta, team, self, size, pick, children }: { meta: M
 }
 
 function Credit({ meta }: { meta: Meta }) {
-  return <footer>Counted from {meta.totals.rounds.toLocaleString()} rounds on {meta.totals.maps.toLocaleString()} maps. Match data © GRID eSports GmbH and Riot Games. Map, agent and ability images © Riot Games. Logos belong to their teams. Not endorsed by Riot Games.</footer>;
+  return <footer>Counted from {meta.totals.rounds.toLocaleString()} rounds on {meta.totals.maps.toLocaleString()} maps. Match data © GRID eSports GmbH and Riot Games. Map, agent and ability images © Riot Games. Logos belong to their teams. OppCipher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</footer>;
 }

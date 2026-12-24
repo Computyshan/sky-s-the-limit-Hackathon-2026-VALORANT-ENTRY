@@ -1,6 +1,6 @@
-# C9 VALORANT scouting
+# OppCipher
 
-Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
+VALORANT opponent scouting. Finds an opponent's repeated habits in official GRID match data, shows the rounds behind each one, and turns them into a plan on a strategy board. Built for Category 1 of the Sky's The Limit 2026 Cloud9 x JetBrains Hackathon.
 
 1. **Pick a team:** start from the home page with an opponent, or with one of our own rosters to scout ourselves. Opponents are compared with the Cloud9 roster in the same league.
 2. **Pick a map:** every map they played, most played first, with the date they last played it. Or open the **match summary**: every map on one printable page, with the last lineup and the clearest habit and answer for each side. Once the maps are decided, pick them to see more on each.
@@ -72,4 +72,6 @@ The match summary leaves out map ban and pick advice for the same reason. How mu
 
 ## Data and licenses
 
-The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. So are the team logos, which belong to the teams and are downloaded from vlr.gg by `pipeline/logos.py`. The [Archivo](https://github.com/Omnibus-Type/Archivo) font is under the SIL Open Font License. This project isn't endorsed by Riot Games.
+The code is under the [MIT license](LICENSE). Match data is not: it belongs to GRID and Riot Games, is licensed for the hackathon only, and must never be committed. Everything built from it stays in `data/`, which git ignores, and the server only sends grouped results to the browser. Map, agent and ability images belong to Riot Games, are downloaded by `pipeline/assets.py`, and are ignored by git too. So are the team logos, which belong to the teams and are downloaded from vlr.gg by `pipeline/logos.py`. The [Archivo](https://github.com/Omnibus-Type/Archivo) font is under the SIL Open Font License.
+
+OppCipher isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
