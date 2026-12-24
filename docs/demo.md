@@ -13,8 +13,8 @@ A tour of the app in about 2 minutes 40, for the video, for a live demo, or to f
 
 | Time | Do | Say |
 |---|---|---|
-| 0:00 | Start on the first page | Before a match, coaches watch hours of replays to find an opponent's habits. We count them in official GRID match data, and show which ones set a team apart. |
-| 0:15 | Type `nrg`, press Enter | Say we play NRG next. These are their players, and the maps they played in their last six months. |
+| 0:00 | Start on the home page | Before a match, coaches watch hours of replays to find an opponent's habits. We count them in official GRID match data, and show which ones set a team apart. |
+| 0:15 | Click **Scout an opponent**, type `nrg`, press Enter | Say we play NRG next. These are their players, and the maps they played in their last six months. |
 | 0:25 | Click **Match summary** | This is match day on one page. For every map: the lineup to expect, their clearest habit on each side, and our answer. |
 | 0:40 | Click **Lotus**, **Haven** and **Corrode** | Once the maps are decided, pick them to see more on each. It prints on one sheet. |
 | 0:50 | Click the first habit under Lotus | Here is that habit on the map. The big number is NRG. The small one is every other team on this map and side. The answer uses agents we really play here. |

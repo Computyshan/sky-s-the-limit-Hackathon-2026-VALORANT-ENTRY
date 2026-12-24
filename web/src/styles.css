@@ -7,6 +7,9 @@
   --us: #3cc0ff; --opp: #ff4853; --warm: #f7c948; --who: var(--opp);
   font: 16px/1.5 "Archivo Variable", system-ui, sans-serif; color: var(--text); background: var(--bg);
 }
+/* Known as a number, so the colour can fade from one map to the next. Only where the maps go by: elsewhere every button would run a fade of its own. */
+@property --hue { syntax: "<number>"; inherits: true; initial-value: 240; }
+:root:has(.front), .carousel { transition: --hue .45s ease-out; }
 .self { --who: var(--us); }
 * { box-sizing: border-box; scrollbar-color: var(--line) transparent; }
 body { margin: 0; }
@@ -41,11 +44,34 @@ strong, table { font-variant-numeric: tabular-nums; }
 .band .popbtn { background: #0b1420; border-color: #0b1420; color: #fff; } .band .popbtn:hover { background: #22303f; } .band .popbox { color: var(--text); } .band .popbox small { color: var(--mute); } .band .popbox :focus-visible { outline-color: var(--text); }
 .ask { font-size: 44px; line-height: .95; }
 
+/* ---- the front page */
+.cover { position: relative; min-height: 100dvh; display: grid; grid-template-rows: 1fr auto; overflow: clip; background: var(--bg); }
+.cover footer { position: relative; z-index: 2; width: 100%; padding-top: 0; }
+.front { display: grid; align-items: center; width: 100%; max-width: 1344px; margin: 0 auto; padding: 40px 32px 110px; }
+.scenes, .cast { position: absolute; pointer-events: none; }
+.scenes { top: 0; left: 50%; width: 100vw; height: 100dvh; transform: translateX(-50%); }
+.scenes::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, oklch(.15 .05 var(--hue) / .9), oklch(.15 .05 var(--hue) / .15) 75%), linear-gradient(oklch(.19 .04 var(--hue) / 0) 55%, var(--bg)); }
+.scenes img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.12); transition: opacity 1.4s ease-out, transform 8.4s linear; } .scenes img.on { opacity: 1; transform: none; }
+.cast { right: max(0px, calc(50% - 720px)); top: 0; width: min(46%, 700px); height: calc(100dvh - 60px); -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
+.cast img { position: absolute; top: 7dvh; left: 50%; height: 150%; opacity: 0; transform: translateX(-38%); transition: opacity .7s ease-out, transform 1s cubic-bezier(.2, .8, .3, 1); } .cast img.on { opacity: 1; transform: translateX(-50%); transition-delay: .25s; }
+.pitch { position: relative; z-index: 1; max-width: 720px; } .pitch > * { animation: rise .6s cubic-bezier(.2, .8, .3, 1) backwards; } .pitch > :nth-child(2) { animation-delay: .08s; } .pitch > :nth-child(3) { animation-delay: .16s; } .pitch > :nth-child(4) { animation-delay: .24s; }
+/* The p tails of the first line would run into the second with less line height. */
+.pitch h1 { font-size: clamp(59px, 8.66vw, 135px); line-height: .97; font-weight: 900; font-stretch: 66%; letter-spacing: -.02em; }
+.pitch p { max-width: 24em; margin-top: 44px; text-wrap: balance; font-size: 21px; line-height: 1.4; }
+.starts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; } .starts button { min-height: 60px; padding: 0 28px; font-size: 20px; font-weight: 700; } .starts button:not(.primary) { background: #0b1420; border-color: #0b1420; } .starts button:not(.primary):hover { background: #22303f; }
+.ourselves { display: flex; align-items: center; gap: 6px; min-height: 60px; padding: 7px 7px 7px 22px; background: #0b1420; border-radius: 3px; font-size: 20px; font-weight: 700; } .ourselves span { margin-right: 12px; } .starts .ourselves button { min-height: 46px; padding: 0 18px; font-size: 17px; background: #22303f; border-color: #22303f; } .starts .ourselves button:hover { background: #34475a; }
+.pitch dl { display: flex; flex-wrap: wrap; gap: 14px 40px; margin-top: 42px; } .pitch dl div { padding: 0; border: 0; display: flex; flex-direction: column-reverse; } .pitch dt { font-size: 14px; color: var(--mute); } .pitch dd { font-size: 36px; line-height: 1; font-weight: 800; font-stretch: 72%; font-variant-numeric: tabular-nums; }
+.showing { position: absolute; z-index: 2; right: max(32px, calc(50% - 640px)); bottom: 84px; display: flex; align-items: center; gap: 14px; } .showing b { font-size: 24px; font-stretch: 72%; font-weight: 800; } .showing button { padding: 5px 12px; background: #0b1420cc; }
+
+/* ---- ways out: home and all teams */
+.exits { position: relative; display: flex; gap: 8px; } .exits button { display: flex; align-items: center; gap: 8px; } .exits svg, .turn svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.topbar { padding-block: 14px 0; } .topbar button { background: #0b1420; border-color: #0b1420; color: #fff; } .topbar button:hover:not(:disabled) { background: #22303f; border-color: #22303f; }
+.scout > header .exits { gap: 0; } .scout > header .exits button { padding: 0 14px; border: 0; border-radius: 0; background: #0b1420; color: #fff; white-space: nowrap; } .scout > header .exits button + button { padding-left: 4px; } .scout > header .exits button:hover { background: #22303f; } .scout > header .exits button:focus-visible { outline-offset: -4px; }
+
 /* ---- picking a team */
 .home { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; }
 .home > div:first-child { position: relative; z-index: 1; padding: 52px 0 36px; }
 .home .ask { font-size: clamp(60px, 7.4vw, 112px); line-height: .84; font-weight: 900; font-stretch: 66%; letter-spacing: -.015em; max-width: 9.5em; }
-.home section { margin-top: 30px; } .home h2 { font-size: 22px; margin-bottom: 10px; }
 .finder { margin-top: 30px; } .finder input { width: min(480px, 100%); height: 58px; padding: 0 18px; font-size: 19px; background: #fff; color: #0b1420; border: 0; } .finder input::placeholder { color: #4c5d6c; opacity: 1; }
 /* The agent stands on the band's lower edge and is cut off there. */
 .stand { position: relative; overflow: visible clip; } .stand img { position: absolute; top: 22px; left: 50%; height: 175%; transform: translateX(-50%); }
@@ -60,8 +86,6 @@ strong, table { font-variant-numeric: tabular-nums; }
 .logo { flex: none; object-fit: contain; padding: 5px; background: #f4f7f9; border-radius: 3px; }
 .tile .logo { width: 100%; height: 132px; padding: 18px; border-radius: 0; transition: padding .2s ease-out; } .tile:hover .logo { padding: 10px; }
 .logo.default path { fill: #dbe3e9; stroke: #6c7f8e; stroke-width: 1.5; } .logo.default text { fill: #2b3a47; font: 800 14px "Archivo Variable", system-ui, sans-serif; text-anchor: middle; }
-.home .teams { display: flex; flex-wrap: wrap; } .home li { flex: 0 1 310px; }
-.tile.mine { flex-direction: row; align-items: stretch; background: #0b1420; color: #fff; } .tile.mine:hover { background: #22303f; } .tile.mine small { color: #b9cad7; } .tile.mine span { align-content: center; } .tile.mine .logo, .tile.mine:hover .logo { width: 72px; height: auto; min-height: 72px; padding: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
 .chips button { padding: 6px 13px; }
 
@@ -114,6 +138,21 @@ nav button:focus-visible { outline-offset: -4px; } nav button[aria-current]:focu
 .chip i { font-style: normal; font-size: 19px; line-height: 1; padding: 0 3px; }
 .chip .agent + .agent { margin-left: -4px; }
 .link { padding: 6px 0; margin-top: 8px; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; } .link:hover { color: #fff; text-decoration-thickness: 2px; }
+
+/* ---- changing the map: posters in a row, the middle one in front */
+html:has(.carousel[open]) { overflow: hidden; }
+.carousel { width: 100%; max-width: none; max-height: none; margin: auto 0; padding: 0; border: 0; color: var(--text); background: none; overflow: clip visible; animation: rise .35s cubic-bezier(.2, .8, .3, 1); }
+.carousel::backdrop { background: oklch(.13 .04 var(--hue) / .9); backdrop-filter: blur(10px); animation: show .25s; } @keyframes show { from { opacity: 0; } }
+.reelhead, .reelfoot { display: flex; justify-content: space-between; align-items: center; max-width: 1344px; margin: auto; padding: 0 32px; } .reelhead h2 { font-size: 44px; } .reelfoot { justify-content: center; } .carousel > div > .status { text-align: center; }
+.reel { position: relative; margin: 20px 0 14px; }
+.reel ul { position: relative; height: min(56dvh, 480px); perspective: 1400px; cursor: grab; user-select: none; } .reel ul.held { cursor: grabbing; }
+/* On the posters too: each one clips its picture, which makes it a box of its own that the page could be scrolled from. */
+.reel ul, .reel ul * { touch-action: none; }
+.reel li { position: absolute; top: 0; left: 50%; width: min(50vw, 760px); height: 100%; transform: translateX(calc(-50% + var(--o) * 60%)) rotateY(calc(var(--o) * -16deg)) scale(calc(1 - var(--d) * .15)); filter: brightness(calc(1 - var(--d) * .28)); transition: transform .45s cubic-bezier(.2, .8, .2, 1), filter .45s, opacity .3s; }
+.reel ul.held li { transition: opacity .3s; } .reel li.far { opacity: 0; pointer-events: none; }
+.reel .mapcard b, .reel .mapcard strong { font-size: clamp(38px, 6vw, 92px); font-weight: 900; } .reel .mapcard > :is(span, strong) { padding-bottom: 22px; gap: 9px; } .reel .mapcard span { padding-left: 24px; } .reel .mapcard strong { padding-right: 24px; } .reel .mapcard small { font-size: 16px; }
+.reel .mapcard:focus-visible { outline: none; } .reel .mapcard:focus-visible::after { box-shadow: inset 0 0 0 5px var(--paper); }
+.turn { position: absolute; z-index: 60; top: calc(50% - 32px); left: 24px; width: 52px; height: 64px; padding: 0; display: grid; place-items: center; background: #0b1420; border-color: #0b1420; } .turn + .turn { left: auto; right: 24px; } .turn:hover:not(:disabled) { background: #22303f; }
 
 /* A button with a panel under it. */
 .pop { position: relative; }
@@ -326,14 +365,32 @@ textarea { resize: vertical; }
 
 /* Clicks go through while one page turns into the next. */
 ::view-transition { pointer-events: none; } ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+/* Between pages the old one fades out while the new one comes in a short way: from the left going back, from the right going on.
+ * Only position and opacity change, because the graphics card can do those without drawing the page again. */
+[data-way] * { transition: none !important; }
+[data-way]::view-transition-group(*) { animation-duration: .36s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); }
+[data-way]::view-transition-group(root) { animation: none; }
+[data-way]::view-transition-old(root), [data-way]::view-transition-new(root) { mix-blend-mode: normal; }
+[data-way]::view-transition-old(root) { animation: leave .16s linear both; }
+[data-way]::view-transition-new(root) { animation: come .36s cubic-bezier(.2, .7, .2, 1) both; } [data-way="back"]::view-transition-new(root) { --from: -40px; }
+::view-transition { background: var(--bg); }
+@keyframes leave { to { opacity: 0; } } @keyframes come { from { opacity: 0; transform: translateX(var(--from, 40px)); } }
+/* Logos sit on white in a box of any shape, so the box changes shape and the logo in it doesn't. */
+::view-transition-image-pair(logo) { border-radius: 3px; overflow: clip; } ::view-transition-new(logo) { background: #f4f7f9; } ::view-transition-old(logo), ::view-transition-new(logo) { width: 100%; height: 100%; object-fit: contain; animation: none; }
+/* It is the same logo on both pages, so one of the two is enough. A blend of both turns white on white. */
+::view-transition-old(logo):not(:only-child) { opacity: 0; } ::view-transition-old(logo):only-child { animation: leave .16s linear both; } ::view-transition-new(logo):only-child { animation: show .36s; }
 ::view-transition-old(scene), ::view-transition-new(scene) { height: 100%; object-fit: cover; overflow: clip; }
 
 @media (max-width: 1240px) { .lineup li { width: 100px; } .lineup div { height: 224px; } .lineup img { height: 360px; } .banner { gap: 20px; } .maps { grid-template-columns: repeat(3, minmax(0, 1fr)); } nav button { padding: 0 13px; font-size: 19px; } .scout > header .pop + .pop .popbtn { padding: 0 40px 0 20px; } }
 @media (max-width: 1100px) { .work { grid-template-columns: minmax(0, 1fr) 360px; } .board { grid-template-columns: minmax(0, 1fr) 300px; } .home { grid-template-columns: minmax(0, 1fr) 280px; } .banner { flex-wrap: wrap; padding-top: 20px; } .banner .who { flex: 1; padding: 0; } .lineup { flex: 1 0 100%; } .lineup ul { justify-content: space-around; } .lineup p { text-align: center; } .lineup div { height: 172px; } .lineup img { height: 285px; top: 12px; } .banner > .logo { width: 96px; height: 96px; } .summary .banner { padding-bottom: 20px; }
   .item.open > button, .item.open > button:hover { grid-template-columns: auto minmax(0, 1fr) 96px; } .item.open > button b { font-size: 24px; } .item.open > button strong { font-size: 72px; } .item.open .art { right: -58px; max-width: 172px; }
-  nav { width: 100%; margin: 0; padding: 0; background: var(--panel); } nav button { flex: 1; padding: 9px 6px; } .scout > header { min-height: 0; } .scout > header .popbtn { height: 66px; } }
+  nav { width: 100%; margin: 0; padding: 0; background: var(--panel); } nav button { flex: 1; padding: 9px 6px; } .scout > header { min-height: 0; } .scout > header .popbtn { height: 66px; } .reel li { width: 60vw; } }
 @media (max-width: 820px) {
-  .band { --edge: 16px; } .page { padding: 24px 16px; } .ask { font-size: 34px; } .home { grid-template-columns: minmax(0, 1fr); } .home > div:first-child { padding: 26px 0 22px; } .home .ask { font-size: 54px; padding-right: 84px; } .home li { flex: 1 1 100%; } .home section { margin-top: 18px; } .finder { margin-top: 20px; } .finder input { height: 50px; font-size: 17px; }
+  .front { padding: 24px 16px 20px; align-content: end; } .pitch h1 { font-size: 56px; } .pitch p { font-size: 18px; margin-top: 24px; } .starts { margin-top: 20px; } .starts > * { flex: 1 1 100%; min-height: 54px; } .ourselves { padding-left: 16px; font-size: 18px; } .ourselves span { flex: 1; margin: 0; } .starts .ourselves button { padding: 0 12px; font-size: 16px; } .pitch dl { gap: 12px 26px; margin-top: 24px; } .pitch dd { font-size: 27px; } .showing { position: relative; right: auto; bottom: auto; margin-top: 16px; justify-content: space-between; } .cover footer { padding: 0 16px 16px; }
+  .cast { right: 0; width: 100%; height: 50dvh; } .cast img { top: 2dvh; height: 125%; } .scenes::after { background: linear-gradient(oklch(.15 .05 var(--hue) / .1) 15%, var(--bg) 82%); }
+  .scout > header .exits button { padding: 0 9px; } .scout > header .exits span { display: none; }
+  .reelhead { padding: 0 16px; } .reelhead h2 { font-size: 34px; } .reel ul { height: min(52dvh, 400px); } .reel li { width: 74vw; } .turn { display: none; }
+  .band { --edge: 16px; } .page { padding: 24px 16px; } .ask { font-size: 34px; } .home { grid-template-columns: minmax(0, 1fr); } .home > div:first-child { padding: 26px 0 22px; } .home .ask { font-size: 54px; padding-right: 84px; } .finder { margin-top: 20px; } .finder input { height: 50px; font-size: 17px; }
   .stand { position: absolute; right: -58px; top: 0; width: 190px; height: 232px; } .stand img { height: 380px; }
   .teams { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; } .tile .logo { height: 96px; padding: 14px; } .tile b { font-size: 20px; }
   .banner { gap: 0 14px; padding-top: 16px; } .banner > .logo { width: 92px; height: 92px; padding: 8px; } .banner h1 { font-size: 46px; margin-bottom: 8px; } .banner .who > small { font-size: 15px; } .summary .banner > .logo { width: 64px; height: 64px; } .summary .banner .who { grid-template-columns: 1fr; } .summary .banner .pop { grid-area: auto; justify-self: start; margin-top: 8px; } .summary .banner { padding-bottom: 0; }
@@ -365,7 +422,7 @@ textarea { resize: vertical; }
   @page { margin: 9mm; }
   :root { color-scheme: light; --bg: #fff; --panel: #fff; --raise: #fff; --line: #c9d0d6; --text: #111; --mute: #4d5963; --paper: #fff; --ink: #111; --us: #0a6c9c; --opp: #c2322d; --warm: #a86f00; font-size: 10px; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .summary .page { padding: 0; max-width: none; } .onscreen { display: none; } .onpaper { display: inline; } .summary .tools, .summary .veto, .summary .banner .pop, .summary ~ footer { display: none; }
+  .summary .page { padding: 0; max-width: none; } .onscreen { display: none; } .onpaper { display: inline; } .topbar, .summary .tools, .summary .veto, .summary .banner .pop, .summary ~ footer { display: none; }
   .summary .banner { display: flex; flex-wrap: nowrap; padding: 0; gap: 10px; float: left; color: var(--text); background: none; } .summary .banner .logo { width: 34px; height: 34px; padding: 3px; } .summary .banner .who { padding: 0; } .summary .banner h1 { font-size: 20px; margin: 0; } .summary .banner .who > small { font-size: 9px; display: block; line-height: 1.2; }
   .summary .askline { margin: 0 0 8px; justify-content: flex-end; text-align: right; } .summary .ask { font-size: 18px; } .summary .note { font-size: 9px; margin: 0; max-width: none; }
   .sheet { display: block; clear: both; } .maprow { grid-template-columns: 1.15fr 1fr 1fr; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); } .maprow h3 { font-size: 15px; margin: 0; } .maprow h4 { font-size: 9px; margin-bottom: 2px; }

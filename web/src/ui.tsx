@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import type { Count, Heat, Meta, Rate, Spot, Strength, Team } from "./api";
 import { type Gap, spread } from "./gaps";
 import { At, useLens } from "./MapStage";
@@ -75,14 +74,14 @@ export function HeatKey({ max, unit }: { max: number; unit: string }) {
   return <div className="key"><span>Fewer</span>{RAMP.map((o) => <i key={o} style={{ opacity: o }} />)}<span>More (up to {Math.round(max)} {unit})</span></div>;
 }
 
-/** The picture that was pressed grows into the next step's header. `as` is the name styles.css gives it there. */
-export function morph(from: HTMLElement, as: "logo" | "scene", change: () => void) {
-  const picture = from.querySelector<HTMLElement>("img, svg");
-  if (!picture || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return change();
-  picture.style.viewTransitionName = as;
-  // Pressing something else halfway cuts the movement short, which is fine.
-  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
+/** The same colour, counted so that a fade from `from` takes the shortest way round and never passes through all the others. */
+export const nearest = (from: number, hue: number) => from + ((((hue - from) % 360) + 540) % 360) - 180;
+/** Gives the whole app a colour. */
+export function paint(hue: number) {
+  painted = nearest(painted, hue);
+  document.documentElement.style.setProperty("--hue", `${painted}`);
 }
+let painted = 240;
 
 /** The team's own logo, or the same shield with initials when there isn't one or it won't load. */
 export function TeamLogo({ team, size = 48 }: { team: Team; size?: number }) {
@@ -164,6 +163,8 @@ export function Status({ loading, error, retry, empty }: { loading: boolean; err
   return empty ? <div className="status">{empty}</div> : null;
 }
 
+export const Caret = () => <svg className="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg>;
+
 /** A button with a panel under it. It closes on Escape, or when the coach clicks or tabs somewhere else. */
 export function Popover({ name, button, end, children }: { name: string; button: ReactNode; /** Line it up with the button's right edge. */ end?: boolean; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -178,7 +179,7 @@ export function Popover({ name, button, end, children }: { name: string; button:
   }, [open]);
   return (
     <div className="pop" ref={box} onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); close(); } }}>
-      <button className="popbtn" aria-expanded={open} aria-haspopup="dialog" title={name} onClick={() => setOpen(!open)}>{button}<svg className="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" /></svg></button>
+      <button className="popbtn" aria-expanded={open} aria-haspopup="dialog" title={name} onClick={() => setOpen(!open)}>{button}<Caret /></button>
       {open && <div className={end ? "popbox end" : "popbox"} role="dialog" aria-label={name}>{children(close)}</div>}
     </div>
   );

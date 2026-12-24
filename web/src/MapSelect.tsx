@@ -2,7 +2,8 @@ import type { CSSProperties } from "react";
 import { type Go, monthsBack, PERIODS, type Route, TeamBanner } from "./App";
 import { type Meta, type Report, type Team, useApi } from "./api";
 import { dates } from "./Filters";
-import { day, morph, Status } from "./ui";
+import { morph } from "./move";
+import { day, Status } from "./ui";
 
 export function Period({ team, route, go }: { team: Team; route: Route; go: Go }) {
   const value = route.until ? "custom" : route.since ? PERIODS.find(([m]) => monthsBack(team.last, +m) === route.since)?.[0] ?? "custom" : "";
@@ -24,7 +25,7 @@ export default function MapSelect({ meta, team, self, route, go, pickTeam }: { m
   const poster = (m: Report["maps"][number]) => {
     const map = meta.maps[m.map];
     return (
-      <li key={m.map} style={{ "--hue": map.hue ?? 240 } as CSSProperties}><button className="mapcard" onClick={(e) => morph(e.currentTarget, "scene", () => go({ map: m.map, tab: "insights", side: "defender", habit: "" }, true))}>
+      <li key={m.map} style={{ "--hue": map.hue ?? 240 } as CSSProperties}><button data-map={m.map} className="mapcard" onClick={(e) => morph(e.currentTarget, "scene", () => go({ map: m.map, tab: "insights", side: "defender", habit: "" }, true))}>
         <img src={map.scene ?? map.banner ?? map.img} alt="" />
         <span><b>{map.name}</b><small>Last played {day(m.last)}</small></span>
         <strong>{m.played}<small>{m.played === 1 ? "time" : "times"}</small></strong>
@@ -33,7 +34,7 @@ export default function MapSelect({ meta, team, self, route, go, pickTeam }: { m
   };
   return (
     <main className={self ? "self" : undefined}>
-      <TeamBanner meta={meta} team={team} self={self} size={132} pick={pickTeam} go={go}><Five meta={meta} players={data?.players ?? []} /></TeamBanner>
+      <TeamBanner meta={meta} team={team} self={self} size={132} pick={pickTeam}><Five meta={meta} players={data?.players ?? []} /></TeamBanner>
       <div className="page">
         <div className="askline"><h2 className="ask">Which map?</h2><Period team={team} route={route} go={go} /></div>
         {!data && <Status loading={loading} error={error} retry={retry} />}

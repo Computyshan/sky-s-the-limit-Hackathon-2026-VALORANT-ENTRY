@@ -20,7 +20,7 @@ export default function Summary({ meta, team, us, route, go, pickTeam }: { meta:
   const names = (maps: SummaryMap[]) => maps.map((m) => meta.maps[m.map].name).join(", ");
   return (
     <main className={`summary ${self ? "self" : ""}`}>
-      <TeamBanner meta={meta} team={team} self={self} size={72} pick={pickTeam} go={go} />
+      <TeamBanner meta={meta} team={team} self={self} size={72} pick={pickTeam} />
       <div className="page">
       <div className="askline">
         <div><h2 className="ask">Match summary</h2>{data?.from && <p className="note tight">{data.games} {data.games === 1 ? "map" : "maps"}, {day(data.from)} to {day(data.to!)}</p>}</div>

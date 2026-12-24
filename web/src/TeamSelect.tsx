@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Meta, Team } from "./api";
-import { morph, Segments, TeamLogo } from "./ui";
+import { morph } from "./move";
+import { Exits } from "./Nav";
+import { Segments, TeamLogo } from "./ui";
 
 const GC = "Game Changers ";
 const REGIONS: Record<string, string> = {
@@ -11,10 +13,10 @@ export const league = (t: Team) => (t.circuit.startsWith(GC) ? "gc" : "vct");
 export const LEAGUES: [string, string][] = [["vct", "VCT"], ["gc", "Game Changers"]];
 export const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Team[]; pick: (t: Team) => void }) {
+export default function TeamSelect({ meta, ours, last, pick }: { meta: Meta; ours: Team[]; /** The team the coach comes back from. The page opens on its region. */ last?: Team; pick: (t: Team) => void }) {
   const [text, setText] = useState("");
-  const [tier, setTier] = useState("vct");
-  const [place, setPlace] = useState("");
+  const [tier, setTier] = useState(last ? league(last) : "vct");
+  const [place, setPlace] = useState(last ? region(last) : "");
   const others = useMemo(() => meta.teams.filter((t) => !ours.includes(t)).sort((a, b) => b.maps - a.maps), [meta, ours]);
   const places = useMemo(() => {
     const n = new Map<string, number>();
@@ -24,17 +26,14 @@ export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Tea
   const first = tier === "gc" ? "North America" : "Americas";
   const here = places.some(([p]) => p === place) ? place : places.some(([p]) => p === first) ? first : places[0]?.[0];
   const q = plain(text.trim());
-  const shown = q ? others.filter((t) => plain(t.name).includes(q)) : others.filter((t) => league(t) === tier && region(t) === here);
+  const shown = q ? [...others, ...ours].filter((t) => plain(t.name).includes(q)) : others.filter((t) => league(t) === tier && region(t) === here);
   return (
     <main className="self">
+      <div className="topbar band"><Exits teams={false} /></div>
       <div className="band home">
         <div>
           <h1 className="ask">Which team do you want to scout?</h1>
           <div className="finder"><input type="search" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && q && shown[0]) pick(shown[0]); }} placeholder="Search all teams" aria-label="Search all teams" /></div>
-          <section>
-            <h2>Our teams</h2>
-            <ul className="teams">{ours.map((t) => <Tile key={t.id} team={t} note={`Scout ourselves, ${LEAGUES.find(([id]) => id === league(t))![1]}`} pick={pick} mine />)}</ul>
-          </section>
         </div>
         {meta.agents.sova?.portrait && <div className="stand"><img src={meta.agents.sova.portrait} alt="" /></div>}
       </div>
@@ -52,6 +51,6 @@ export default function TeamSelect({ meta, ours, pick }: { meta: Meta; ours: Tea
   );
 }
 
-function Tile({ team, note, pick, mine }: { team: Team; note: string; pick: (t: Team) => void; mine?: boolean }) {
-  return <li><button className={mine ? "tile mine" : "tile"} onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={mine ? 48 : 104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
+function Tile({ team, note, pick }: { team: Team; note: string; pick: (t: Team) => void }) {
+  return <li><button data-team={team.id} className="tile" onClick={(e) => morph(e.currentTarget, "logo", () => pick(team))}><TeamLogo team={team} size={104} /><span><b>{team.name}</b><small>{note}</small></span></button></li>;
 }
