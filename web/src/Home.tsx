@@ -16,9 +16,10 @@ export default function Home({ meta, teams, ours, pick }: { meta: Meta; teams: (
   const [run, setRun] = useState(() => !still());
   useEffect(() => {
     if (!run || maps.length < 2) return;
-    const timer = setInterval(() => setAt((n) => n + 1), EVERY);
-    return () => clearInterval(timer);
-  }, [run, maps]);
+    // Starts over whenever the map changes, so one that was picked by hand gets its full time.
+    const timer = setTimeout(() => setAt((n) => n + 1), EVERY);
+    return () => clearTimeout(timer);
+  }, [run, maps, at]);
   const map = maps[at % maps.length];
   useEffect(() => paint(map?.hue ?? 240), [map]);
   // The one showing, the one fading out, and the next one, so it is loaded in time.
@@ -31,7 +32,10 @@ export default function Home({ meta, teams, ours, pick }: { meta: Meta; teams: (
         <h1>OppCipher</h1>
         <p>Find what a team keeps doing, see it on the map, and plan the answer.</p>
         <div className="starts">
-          <button className="primary" onClick={teams}>Scout an opponent</button>
+          <button className="primary" onClick={teams}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="7" /><path d="M12 1v7M12 16v7M1 12h7M16 12h7" /></svg>
+            Scout an opponent
+          </button>
           {ours.length === 1 && <button onClick={() => pick(ours[0])}>Scout ourselves</button>}
           {ours.length > 1 && <div className="ourselves" role="group" aria-labelledby="ourselves"><span id="ourselves">Scout ourselves</span>{ours.map((t) => <button key={t.id} title={t.name} onClick={() => pick(t)}>{LEAGUES.find(([id]) => id === league(t))![1]}</button>)}</div>}
         </div>
@@ -41,7 +45,17 @@ export default function Home({ meta, teams, ours, pick }: { meta: Meta; teams: (
           <div><dt>Teams</dt><dd>{meta.teams.length.toLocaleString()}</dd></div>
         </dl>
       </div>
-      {map && maps.length > 1 && <div className="showing"><b>{map.name}</b><button onClick={() => setRun(!run)}>{run ? "Pause" : "Play"}<span className="unseen"> the background</span></button></div>}
+      {map && maps.length > 1 && <div className="showing">
+        <div><b>{map.name}</b><button onClick={() => setRun(!run)}>{run ? "Pause" : "Play"}<span className="unseen"> the background</span></button></div>
+        {/* The one showing, then those coming up. */}
+        <ul aria-label="Background map">{Array.from({ length: Math.min(4, maps.length) }, (_, k) => {
+          const m = maps[(at + k) % maps.length];
+          return <li key={m.name}><button aria-current={!k || undefined} title={m.name} onClick={() => setAt(at + k)}>
+            <img src={m.banner ?? m.scene} alt={m.name} />
+            {!k && run && <i key={at} style={{ animationDuration: `${EVERY}ms` }} />}
+          </button></li>;
+        })}</ul>
+      </div>}
     </main>
   );
 }
